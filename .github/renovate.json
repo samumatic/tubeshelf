@@ -1,32 +1,69 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended"
+    "config:best-practices",
+    ":semanticCommits"
   ],
-  "dependencyDashboard": true,
-  "dependencyDashboardTitle": "Renovate Dashboard",
+  "dependencyDashboard": {
+    "enabled": true,
+    "title": "Renovate Dashboard"
+  },
+  "labels": ["dependencies"],
+  "schedule": ["before 6am on monday"],
+  "prHourlyLimit": 0,
+  "prConcurrentLimit": 10,
+  "minimumReleaseAge": "3 days",
+  "internalChecksFilter": "strict",
+  "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
   "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "description": "Security fixes skip the schedule and release-age wait and automerge once CI passes, majors included.",
+    "enabled": true,
+    "labels": ["dependencies", "security"],
+    "schedule": ["at any time"],
+    "minimumReleaseAge": null,
+    "automerge": true,
+    "automergeType": "pr"
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "automerge": true,
+    "schedule": ["before 6am on monday"]
+  },
   "packageRules": [
     {
-      "description": "Automerge minor/patch/pin/digest updates via PR once CI passes. main now requires a PR + passing status checks (branch protection), so a direct branch push (the previous automergeType) would just be rejected - this still ends up hands-off, but with an actual CI gate and a paper trail instead of a silent direct push.",
-      "matchUpdateTypes": [
-        "minor",
-        "patch",
-        "pin",
-        "digest"
-      ],
+      "description": "Automerge non-major updates once required checks pass (main's branch protection is the gate).",
+      "matchUpdateTypes": ["minor", "patch", "pin", "pinDigest", "digest"],
       "automerge": true,
       "automergeType": "pr"
     },
     {
-      "description": "Keep majors in PRs (no automerge)",
-      "matchUpdateTypes": [
-        "major"
-      ],
-      "automerge": false
+      "description": "Majors get a PR for review, never automerged.",
+      "matchUpdateTypes": ["major"],
+      "automerge": false,
+      "labels": ["dependencies", "major"]
+    },
+    {
+      "description": "One PR for all non-major GitHub Actions bumps.",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "pinDigest", "digest"],
+      "groupName": "github actions"
+    },
+    {
+      "description": "Keep the Go toolchain in go.mod and the Docker build image in step.",
+      "matchPackageNames": ["go", "golang"],
+      "groupName": "go toolchain"
+    },
+    {
+      "description": "modernc.org/sqlite pins matching libc/memory versions; move them together.",
+      "matchPackageNames": ["modernc.org/**"],
+      "groupName": "modernc sqlite"
+    },
+    {
+      "description": "golang.org/x modules release together.",
+      "matchPackageNames": ["golang.org/x/**"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "golang.org/x"
     }
-  ],
-  "major": {
-    "dependencyDashboardApproval": true
-  }
+  ]
 }
