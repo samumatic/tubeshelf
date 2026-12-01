@@ -45,6 +45,10 @@ function setup(box) {
   let savedAt = now.t;
   let captions = box.dataset.captions === '1'; // remembered per user, like YouTube's own choice
   const touch = matchMedia('(hover: none)').matches;
+  // localStorage.tubeshelfDebug = '1' logs the sponsor skip decisions to the console.
+  let debug = false;
+  try { debug = localStorage.getItem('tubeshelfDebug') === '1'; } catch {}
+  const log = (...a) => { if (debug) console.log('[sb]', (performance.now() / 1000).toFixed(2), ...a); };
   // A preference that follows the user to every device; the page does not wait for it.
   const remember = (key, value) => fetch('/account/preferences', { method: 'POST', body: new URLSearchParams({ [key]: value }), headers: { 'X-Requested-With': 'fetch' } }).catch(() => {});
   // Set when the browser refused to start with sound and the video started muted instead; the stored choice stays.
@@ -93,11 +97,13 @@ function setup(box) {
   }
   const undoSkip = () => {
     if (!lastSkip) return;
+    log('undo', lastSkip.seg, 'from', now.t);
     lastSkip.watching = true;
     seek(lastSkip.seg[0]);
     say(touch ? 'Playing sponsor' : 'Playing sponsor · Enter to skip');
   };
   function skipSegment(seg) {
+    log('skip', seg, 'from', now.t);
     watchAnyway.add(seg);
     lastSkip = { seg, watching: false };
     seek(seg[1], true);
@@ -225,6 +231,7 @@ function setup(box) {
     }
     const stale = typeof info.currentTime === 'number' && seekGuard
       && performance.now() < seekGuard.until && Math.abs(info.currentTime - seekGuard.to) > 1.5;
+    if (stale) log('stale report ignored', info.currentTime, 'seeking to', seekGuard.to);
     if (typeof info.currentTime === 'number' && !stale) {
       seekGuard = null;
       now.t = info.currentTime;
@@ -513,6 +520,7 @@ function setup(box) {
   }, 0), { signal });
 
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') log('keydown Enter on', e.target.tagName + '.' + e.target.className, 'keys dialog', keysDialog.open);
     wake();
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input:not([type="range"]), select, textarea, dialog.palette')) return;
     if (e.target === volumeInput && e.key.startsWith('Arrow')) return;
@@ -538,6 +546,7 @@ function setup(box) {
         // a seek on a frame it can show, which may be up to a second or two early, hence the margins.
         const t = position();
         const seg = lastSkip?.seg;
+        log('Enter', { t, state: now.state, lastSkip: lastSkip && { ...lastSkip }, target: e.target.tagName + '.' + e.target.className });
         if (seg && !lastSkip.watching && t >= seg[1] - 2 && t < seg[1] + 10) { undoSkip(); break; }
         let target = seg && lastSkip.watching && t >= seg[0] - 2 && t < seg[1] - 0.5 ? seg : null;
         target ??= segments.find((s) => t >= s[0] && t < s[1] - 0.5);
