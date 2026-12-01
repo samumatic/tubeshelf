@@ -239,7 +239,7 @@ function setup(box) {
       now.at = performance.now();
       // Something else jumped over a sponsor (the SponsorBlock browser extension also works inside the
       // embed): take it as our skip, so Enter can undo it.
-      const jumped = !ours && segments.find((s) => before >= s[0] - 3 && before < s[1] - 0.5 && now.t >= s[1] - 1 && now.t < s[1] + 3);
+      const jumped = !ours && now.t - before > 2 && segments.find((s) => before >= s[0] - 3 && before < s[1] - 0.5 && now.t >= s[1] - 1 && now.t < s[1] + 3);
       if (jumped && lastSkip?.seg !== jumped) {
         log('skipped by someone else', jumped, 'from', before);
         watchAnyway.add(jumped);
