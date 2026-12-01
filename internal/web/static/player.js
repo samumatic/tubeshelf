@@ -233,9 +233,19 @@ function setup(box) {
       && performance.now() < seekGuard.until && Math.abs(info.currentTime - seekGuard.to) > 1.5;
     if (stale) log('stale report ignored', info.currentTime, 'seeking to', seekGuard.to);
     if (typeof info.currentTime === 'number' && !stale) {
+      const ours = seekGuard, before = now.t;
       seekGuard = null;
       now.t = info.currentTime;
       now.at = performance.now();
+      // Something else jumped over a sponsor (the SponsorBlock browser extension also works inside the
+      // embed): take it as our skip, so Enter can undo it.
+      const jumped = !ours && segments.find((s) => before >= s[0] - 3 && before < s[1] - 0.5 && now.t >= s[1] - 1 && now.t < s[1] + 3);
+      if (jumped && lastSkip?.seg !== jumped) {
+        log('skipped by someone else', jumped, 'from', before);
+        watchAnyway.add(jumped);
+        lastSkip = { seg: jumped, watching: false };
+        say(touch ? 'Skipped sponsor' : 'Skipped sponsor · Enter to undo', { label: 'Undo', run: undoSkip });
+      }
       const hit = segments.find((s) => !watchAnyway.has(s) && now.t >= s[0] && now.t < s[1] - 0.5);
       if (hit) skipSegment(hit);
       if (now.state === PLAYING && Math.abs(now.t - savedAt) >= 10) save();
@@ -327,6 +337,7 @@ function setup(box) {
   function seek(to, auto = false) {
     to = Math.max(0, Math.min(to, now.d ? now.d - 0.5 : to));
     if (!auto) for (const s of segments) if (to >= s[0] && to < s[1] - 0.5) watchAnyway.add(s);
+    log('seek', to, auto ? '(skip)' : '', 'from', now.t);
     now.t = to;
     now.at = performance.now();
     seekGuard = { to, until: now.at + 2500 };
@@ -545,6 +556,12 @@ function setup(box) {
         // it plays Enter skips it again, and inside any other sponsor Enter skips that one. The player lands
         // a seek on a frame it can show, which may be up to a second or two early, hence the margins.
         const t = position();
+        // Just after a sponsor this page did not skip (the video resumed there, or the viewer sought there):
+        // Enter still goes back to it.
+        if (!lastSkip || lastSkip.watching) {
+          const after = segments.find((s) => t >= s[1] - 2 && t < s[1] + 10 && !(lastSkip?.watching && lastSkip.seg === s));
+          if (after) lastSkip = { seg: after, watching: false };
+        }
         const seg = lastSkip?.seg;
         log('Enter', { t, state: now.state, lastSkip: lastSkip && { ...lastSkip }, target: e.target.tagName + '.' + e.target.className });
         if (seg && !lastSkip.watching && t >= seg[1] - 2 && t < seg[1] + 10) { undoSkip(); break; }
