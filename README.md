@@ -13,7 +13,7 @@
 
 Your YouTube subscriptions in a clean, chronological feed, without a Google account: no algorithm, no tracking.
 
-<img src="docs/screenshot.webp" alt="TubeShelf feed" width="100%">
+<img src="docs/readme-hero.png" alt="TubeShelf feed" width="100%">
 
 ## Features
 
