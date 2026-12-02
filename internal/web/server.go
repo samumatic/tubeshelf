@@ -393,9 +393,15 @@ func (s *Server) requireUser(next http.HandlerFunc) http.Handler {
 	})
 }
 
-// localPath returns p if it is a path on this site, else "/".
+// localPath returns p if it is a path on this site, else "/". Browsers drop
+// tabs and newlines from URLs and read a backslash as a slash, so "/\t/x.com"
+// or "/\x.com" would leave the site: any control character or backslash is refused.
 func localPath(p string) string {
-	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/\\") {
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") ||
+		strings.ContainsFunc(p, func(r rune) bool { return r == '\\' || unicode.IsControl(r) }) {
+		return "/"
+	}
+	if u, err := url.Parse(p); err != nil || u.Scheme != "" || u.Host != "" {
 		return "/"
 	}
 	return p

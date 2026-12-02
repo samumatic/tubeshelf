@@ -142,3 +142,17 @@ func TestHistoryPages(t *testing.T) {
 		t.Errorf("second page: %d items", n)
 	}
 }
+
+func TestLocalPathStaysOnSite(t *testing.T) {
+	for _, p := range []string{"https://evil.example", "//evil.example", "/\\evil.example", "/\t/evil.example",
+		"/\n/evil.example", "/\r/evil.example", "/x\\y", "evil.example", ""} {
+		if got := localPath(p); got != "/" {
+			t.Errorf("localPath(%q) = %q, want /", p, got)
+		}
+	}
+	for _, p := range []string{"/", "/later", "/watch/abc?list=x&t=1", "/channels#top"} {
+		if got := localPath(p); got != p {
+			t.Errorf("localPath(%q) = %q, want it kept", p, got)
+		}
+	}
+}
