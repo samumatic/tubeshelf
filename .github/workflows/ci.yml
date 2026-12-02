@@ -27,6 +27,10 @@ jobs:
       - name: Test
         run: go test -race ./...
 
+      - name: Static analysis
+        # ST1005 is off: error strings here are user-facing sentences.
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 -checks inherit,-ST1005 ./...
+
       - name: Check dependencies for known vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
