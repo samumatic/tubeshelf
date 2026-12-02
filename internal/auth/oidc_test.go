@@ -145,9 +145,13 @@ func TestOIDCLogin(t *testing.T) {
 		t.Errorf("second login: %+v, %v", again, err)
 	}
 
-	// An existing local account is linked by email and keeps its password.
+	// An existing local account is linked by email only when the provider vouches for it.
 	local, _ := CreateUser(d, "local@example.com", "Local", "correct horse", false)
-	linked, err := p.login(t, env, map[string]any{"sub": "sub-2", "email": "local@example.com"})
+	if got, err := p.login(t, env, map[string]any{"sub": "sub-2", "email": "local@example.com"}); err == nil {
+		t.Errorf("linked without email_verified: %+v", got)
+	}
+	// Linked, it keeps its password.
+	linked, err := p.login(t, env, map[string]any{"sub": "sub-2", "email": "local@example.com", "email_verified": true})
 	if err != nil || linked.ID != local.ID || !linked.HasPass {
 		t.Errorf("linking: %+v, %v", linked, err)
 	}
