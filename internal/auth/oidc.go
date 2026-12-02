@@ -197,9 +197,12 @@ func OIDCFinish(ctx context.Context, d *sql.DB, s Secret, cookie, state, code, b
 	if v, ok := claims["email_verified"].(bool); ok && !v {
 		email = ""
 	}
+	// Opening an existing local account by email needs the provider to vouch for
+	// the address explicitly; a missing claim is not enough there.
+	verified := claims["email_verified"] == true || claims["email_verified"] == "true"
 	name, _ := claims["name"].(string)
 	admin := p.AdminGroup != "" && hasGroup(claims[p.GroupClaim], p.AdminGroup)
-	return oidcUser(d, p, idTok.Subject, email, name, admin)
+	return oidcUser(d, p, idTok.Subject, email, name, admin, verified)
 }
 
 func hasGroup(claim any, want string) bool {
@@ -216,7 +219,7 @@ func hasGroup(claim any, want string) bool {
 	return false
 }
 
-func oidcUser(d *sql.DB, p *Provider, subject, email, name string, admin bool) (*User, error) {
+func oidcUser(d *sql.DB, p *Provider, subject, email, name string, admin, verified bool) (*User, error) {
 	// Admin follows the group only when a group mapping is configured.
 	sync := func(id string) (*User, error) {
 		var disabled bool
@@ -242,6 +245,9 @@ func oidcUser(d *sql.DB, p *Provider, subject, email, name string, admin bool) (
 	}
 	// First OIDC login of an existing local account links it by email.
 	if d.QueryRow(`SELECT id FROM users WHERE email = ? AND oidc_subject IS NULL`, email).Scan(&id) == nil {
+		if !verified {
+			return nil, providerFailed(errors.New("oidc: not linking " + email + " to an existing account: email_verified is not true"))
+		}
 		d.Exec(`UPDATE users SET oidc_issuer = ?, oidc_subject = ? WHERE id = ?`, p.Issuer, subject, id)
 		return sync(id)
 	}
