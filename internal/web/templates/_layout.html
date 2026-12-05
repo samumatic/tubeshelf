@@ -34,10 +34,8 @@
       <a class="nav-item" data-tip="Import &amp; export" href="/channels/import" {{if eq .Page "import"}}aria-current="page"{{end}}>{{template "i-import"}}Import &amp; export</a>
       {{if .User.IsAdmin}}<h2 class="nav-heading">Administration</h2>
       <a class="nav-item" data-tip="Status" href="/admin" {{if eq .Page "admin"}}aria-current="page"{{end}}>{{template "i-pulse"}}Status{{if .AdminAlert}}<span class="nav-dot" title="{{.AdminAlert}} channels keep failing"><span class="sr">, {{.AdminAlert}} channels keep failing</span></span>{{end}}</a>
-      <a class="nav-item" data-tip="Users" href="/admin/users" {{if eq .Page "admin-users"}}aria-current="page"{{end}}>{{template "i-users"}}Users</a>
-      <a class="nav-item" data-tip="Sign-in" href="/admin/sign-in" {{if eq .Page "admin-signin"}}aria-current="page"{{end}}>{{template "i-key"}}Sign-in</a>
-      <a class="nav-item" data-tip="Instance" href="/admin/instance" {{if eq .Page "admin-instance"}}aria-current="page"{{end}}>{{template "i-server"}}Instance</a>
-      <a class="nav-item" data-tip="Branding" href="/admin/appearance" {{if eq .Page "admin-appearance"}}aria-current="page"{{end}}>{{template "i-theme"}}Branding</a>{{end}}
+      <a class="nav-item" data-tip="Users" href="/admin/users" {{if eq .Page "admin-users"}}aria-current="page"{{end}}>{{template "i-users"}}Users</a>{{end}}
+      <a class="nav-item nav-end" data-tip="Settings" href="/settings/preferences" {{if hasPrefix .Page "settings"}}aria-current="page"{{end}}>{{template "i-settings"}}Settings</a>
     </nav>
     <div class="sidebar-foot">
       <div class="foot-slot">
@@ -68,16 +66,15 @@
     <a href="/" {{if eq .Page "feed"}}aria-current="page"{{end}}>{{template "i-feed"}}Feed</a>
     <a href="/later" {{if eq .Page "later"}}aria-current="page"{{end}}>{{template "i-clock"}}Later</a>
     <a href="/history" {{if eq .Page "history"}}aria-current="page"{{end}}>{{template "i-history"}}History</a>
-    <a href="/library" {{if eq .Page "library" "channels" "lists" "import" "admin" "admin-users" "admin-signin" "admin-instance" "admin-appearance"}}aria-current="page"{{end}}>{{template "i-library"}}Library</a>
+    <a href="/library" {{if or (eq .Page "library" "channels" "lists" "import" "admin" "admin-users") (hasPrefix .Page "settings")}}aria-current="page"{{end}}>{{template "i-library"}}Library</a>
   </nav>
   <button type="button" class="phone-search" data-palette aria-label="Search and jump">{{template "i-search"}}</button>
   <div class="popmenu account-menu" id="account-menu" popover role="menu" aria-label="Account">
     <div class="menu-head"><span class="avatar" data-initial="{{initial (or .User.Name .User.Email)}}"></span><span><strong>{{or .User.Name .User.Email}}</strong>{{if .User.Name}}<small>{{.User.Email}}</small>{{end}}</span></div>
     <hr>
-    <a role="menuitem" href="/account" {{if eq .Page "account"}}aria-current="page"{{end}}>{{template "i-user"}}My account</a>
-    <a role="menuitem" href="/account/preferences" {{if eq .Page "preferences"}}aria-current="page"{{end}}>{{template "i-settings"}}Preferences</a>
-    <a role="menuitem" href="/account/keys" {{if eq .Page "keys"}}aria-current="page"{{end}}>{{template "i-key"}}API keys</a>
-    {{if .User.IsAdmin}}<a role="menuitem" href="/admin" {{if hasPrefix .Page "admin"}}aria-current="page"{{end}}>{{template "i-server"}}Administration</a>{{end}}
+    <a role="menuitem" href="/settings/profile" {{if eq .Page "settings-profile"}}aria-current="page"{{end}}>{{template "i-user"}}Profile</a>
+    <a role="menuitem" href="/settings" {{if and (hasPrefix .Page "settings") (ne .Page "settings-profile")}}aria-current="page"{{end}}>{{template "i-settings"}}Settings</a>
+    {{if .User.IsAdmin}}<a role="menuitem" href="/admin" {{if hasPrefix .Page "admin"}}aria-current="page"{{end}}>{{template "i-pulse"}}Status</a>{{end}}
     <button type="button" role="menuitem" class="keys-item" data-show-keys>{{template "i-keyboard"}}Keyboard shortcuts<kbd>?</kbd></button>
     <button type="button" role="menuitem" class="has-sub" popovertarget="theme-menu" popovertargetaction="show" aria-haspopup="menu" aria-expanded="false">{{template "i-theme"}}<span>Appearance<small>{{.Set.theme}}</small></span>{{template "i-chevron"}}</button>
     <div class="popmenu theme-menu" id="theme-menu" popover role="menu" aria-label="Appearance">
@@ -98,16 +95,17 @@
     <li data-k="channels subscriptions subscribe unsubscribe"><a href="/channels">{{template "i-channels"}}Channels</a></li>
     <li data-k="lists manage"><a href="/lists">{{template "i-list"}}Lists</a></li>
     <li data-k="import export opml takeout"><a href="/channels/import">{{template "i-import"}}Import &amp; export</a></li>
-    <li class="group" role="presentation">Account</li>
-    <li data-k="account profile name email password delete"><a href="/account">{{template "i-user"}}My account</a></li>
-    <li data-k="preferences settings theme shorts sponsorblock player layout"><a href="/account/preferences">{{template "i-settings"}}Preferences</a></li>
-    <li data-k="api keys token"><a href="/account/keys">{{template "i-key"}}API keys</a></li>
-    {{if .User.IsAdmin}}<li class="group" role="presentation">Administration</li>
+    <li class="group" role="presentation">Settings</li>
+    <li data-k="settings account profile name email password delete"><a href="/settings/profile">{{template "i-user"}}Profile &amp; password</a></li>
+    <li data-k="settings preferences theme text shorts sponsorblock player layout"><a href="/settings/preferences">{{template "i-settings"}}Preferences</a></li>
+    <li data-k="settings api keys token"><a href="/settings/keys">{{template "i-key"}}API keys</a></li>
+    {{if .User.IsAdmin}}<li data-k="settings admin sign-in login oidc providers registration sign out everyone"><a href="/settings/sign-in">{{template "i-key"}}Sign-in<small>Server</small></a></li>
+    <li data-k="settings admin instance refresh retention fetch fetching"><a href="/settings/fetching">{{template "i-server"}}Fetching<small>Server</small></a></li>
+    <li data-k="settings admin defaults everyone new people"><a href="/settings/defaults">{{template "i-users"}}Defaults for everyone<small>Server</small></a></li>
+    <li data-k="settings admin appearance branding logo background color radius name"><a href="/settings/branding">{{template "i-theme"}}Branding<small>Server</small></a></li>
+    <li class="group" role="presentation">Administration</li>
     <li data-k="admin status fetcher refresh failing"><a href="/admin">{{template "i-pulse"}}Status</a></li>
     <li data-k="admin users accounts"><a href="/admin/users">{{template "i-users"}}Users</a></li>
-    <li data-k="admin sign-in login oidc providers registration"><a href="/admin/sign-in">{{template "i-key"}}Sign-in</a></li>
-    <li data-k="admin instance refresh retention fetch"><a href="/admin/instance">{{template "i-server"}}Instance</a></li>
-    <li data-k="admin appearance branding logo background color radius name"><a href="/admin/appearance">{{template "i-theme"}}Branding</a></li>
     <li data-k="admin refresh check fetch update all channels now"><a href="/admin" data-post="/admin/refresh">{{template "i-pulse"}}Check all channels now<small>Action</small></a></li>
     <li data-k="admin add user invite account"><a href="/admin/users?add=1#add">{{template "i-users"}}Add a user<small>Action</small></a></li>{{end}}
     {{if .NavLists}}<li class="group" role="presentation">Lists</li>{{end}}
@@ -159,6 +157,7 @@
 {{define "i-sidebar"}}<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/><path class="chevron" d="M15.5 10l-2 2 2 2"/></svg>{{end}}
 {{define "i-user"}}<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.5-1.5 1.7-2.2 3-2.2s2.5.7 3 2.2M15 10h3M15 13h3"/></svg>{{end}}
 {{define "i-theme"}}<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>{{end}}
+{{define "i-back-arrow"}}<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>{{end}}
 {{define "i-chevron"}}<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>{{end}}
 {{define "i-check"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17.5 19.5 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}
 {{define "i-clock"}}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>{{end}}
@@ -206,6 +205,36 @@
     </form>
   </div>
 </article>{{end}}
+
+{{/* The Settings area: a section list beside the page on wide screens, a way back to it on narrow ones. */}}
+{{define "settings-start"}}<div class="settings">
+  <nav class="settings-nav" aria-label="Settings">
+    <h2>You</h2>
+    <a href="/settings/profile" {{if eq .Page "settings-profile"}}aria-current="page"{{end}}>Profile &amp; password</a>
+    <a href="/settings/preferences" {{if eq .Page "settings-preferences"}}aria-current="page"{{end}}>Preferences</a>
+    <a href="/settings/keys" {{if eq .Page "settings-keys"}}aria-current="page"{{end}}>API keys</a>
+    {{if .User.IsAdmin}}<h2>This server</h2>
+    <a href="/settings/sign-in" {{if eq .Page "settings-signin"}}aria-current="page"{{end}}>Sign-in</a>
+    <a href="/settings/fetching" {{if eq .Page "settings-fetching"}}aria-current="page"{{end}}>Fetching</a>
+    <a href="/settings/defaults" {{if eq .Page "settings-defaults"}}aria-current="page"{{end}}>Defaults for everyone</a>
+    <a href="/settings/branding" {{if eq .Page "settings-branding"}}aria-current="page"{{end}}>Branding</a>{{end}}
+  </nav>
+  <div class="settings-body">
+    <a class="settings-back" href="/settings">{{template "i-back-arrow"}}Settings</a>
+    <p class="eyebrow">{{if eq .Page "settings-signin" "settings-fetching" "settings-defaults" "settings-branding"}}Settings · This server{{else}}Settings{{end}}</p>
+{{end}}
+{{define "settings-end"}}  </div>
+</div>{{end}}
+
+{{/* One preference row, for the Preferences page and the Defaults page: {P: pref, V: current value}. */}}
+{{define "pref-row"}}{{$p := .P}}{{$v := .V}}
+{{if eq $p.Kind "switch"}}<label class="setting"><span><span class="setting-label">{{$p.Label}}</span>{{with $p.Hint}}<small class="hint">{{.}}</small>{{end}}</span>
+  <input type="hidden" name="{{$p.Key}}" value="0"><input type="checkbox" role="switch" name="{{$p.Key}}" value="1" {{if eq $v "1"}}checked{{end}}></label>
+{{else if eq $p.Kind "percent"}}<label class="setting"><span><span class="setting-label">{{$p.Label}}</span>{{with $p.Hint}}<small class="hint">{{.}}</small>{{end}}</span>
+  <span class="unit-input"><input type="number" name="{{$p.Key}}" min="{{$p.Min}}" max="{{$p.Max}}" value="{{$v}}" required> %</span></label>
+{{else}}<div class="setting" role="radiogroup" aria-labelledby="l-{{$p.Key}}"><span><span class="setting-label" id="l-{{$p.Key}}">{{$p.Label}}</span>{{with $p.Hint}}<small class="hint">{{.}}</small>{{end}}</span>
+  <span class="segmented seg-radio">{{range $p.Opts}}<label><input type="radio" name="{{$p.Key}}" value="{{.Value}}" {{if eq .Value $v}}checked{{end}}><span>{{.Label}}</span></label>{{end}}</span></div>
+{{end}}{{end}}
 
 {{define "logo"}}<span class="logo{{if .Brand.Logo}} custom{{end}}">{{if .Brand.Logo}}<img src="{{.Brand.Logo}}" alt="">{{else}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h18v2H3zM4 9h3v7H4zm4.5-3.5h3V16h-3zM13.5 7.5l7 4.25-7 4.25z"/></svg>{{end}}</span>{{end}}
 {{define "auth-shell"}}

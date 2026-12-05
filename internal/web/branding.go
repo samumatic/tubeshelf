@@ -17,7 +17,7 @@ import (
 	"github.com/samumatic/tubeshelf/internal/db"
 )
 
-// Brand is what the admin set under Administration › Appearance, ready for the templates.
+// Brand is what the admin set under Settings › Branding, ready for the templates.
 type Brand struct {
 	Name             string
 	Layout           string // backdrop | plain
@@ -148,7 +148,7 @@ func (s *Server) brandImage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) adminAppearancePage(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, "admin-appearance", M{"Radii": radiusChoices, "Primaries": primaryChoices,
+	s.render(w, r, "settings-branding", M{"Radii": radiusChoices, "Primaries": primaryChoices,
 		"CustomPrimary": customPrimary(db.Setting(s.DB, "primary"))})
 }
 
@@ -163,7 +163,7 @@ func customPrimary(v string) string {
 }
 
 func (s *Server) saveAppearance(w http.ResponseWriter, r *http.Request) {
-	const back = "/admin/appearance"
+	const back = "/settings/branding"
 	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
 	if err := r.ParseMultipartForm(10 << 20); err != nil {
 		fail(w, r, back, errors.New("the upload is too large: 8 MB for the background, 1 MB for the logo"))
@@ -264,5 +264,5 @@ func (s *Server) resetBrandImage(w http.ResponseWriter, r *http.Request) {
 	os.Remove(s.brandFile(kind))
 	db.SetSetting(s.DB, kind+"_v", "")
 	db.SetSetting(s.DB, kind+"_type", "")
-	ok(w, r, "/admin/appearance", "Back to the default "+kind)
+	ok(w, r, "/settings/branding", "Back to the default "+kind)
 }

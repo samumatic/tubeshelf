@@ -198,7 +198,7 @@ func TestAccessControl(t *testing.T) {
 	if code, _ := user.post("/login", url.Values{"email": {"user@example.com"}, "password": {"correct horse"}}); code != http.StatusOK {
 		t.Fatalf("login: status %d", code)
 	}
-	for _, p := range []string{"/admin", "/admin/users", "/admin/sign-in", "/admin/instance"} {
+	for _, p := range []string{"/admin", "/admin/users", "/settings/sign-in", "/settings/fetching", "/settings/defaults", "/settings/branding", "/admin/instance"} {
 		if code, _ := user.get(p); code != http.StatusForbidden {
 			t.Errorf("non-admin %s: status %d, want 403", p, code)
 		}
@@ -240,11 +240,11 @@ func TestAPIKey(t *testing.T) {
 		t.Errorf("invalid key: status %d", code)
 	}
 	// A key does not open the HTML pages.
-	req, _ := http.NewRequest(http.MethodGet, a.url+"/account", nil)
+	req, _ := http.NewRequest(http.MethodGet, a.url+"/settings/profile", nil)
 	req.Header.Set("X-API-Key", key)
 	res, _ := (&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Do(req)
 	if res.StatusCode != http.StatusSeeOther {
-		t.Errorf("API key on /account: status %d, want redirect to login", res.StatusCode)
+		t.Errorf("API key on /settings/profile: status %d, want redirect to login", res.StatusCode)
 	}
 }
 
@@ -328,9 +328,9 @@ func TestPagesRender(t *testing.T) {
 	pages := map[string]string{
 		"/": "Feed", "/later": "Watch later", "/history": "History", "/library": "Library",
 		"/channels": "Channels", "/lists": "Lists", "/channels/import": "Import &amp; export",
-		"/account": "My account", "/account/preferences": "Preferences", "/account/keys": "API keys",
-		"/admin": "Status", "/admin/users": "Users", "/admin/sign-in": "Sign-in", "/admin/instance": "Instance",
-		"/admin/appearance": "Branding",
+		"/settings": "Settings", "/settings/profile": "Profile &amp; password", "/settings/preferences": "Preferences",
+		"/settings/keys": "API keys", "/admin": "Status", "/admin/users": "Users", "/settings/sign-in": "Sign-in",
+		"/settings/fetching": "Fetching", "/settings/defaults": "Defaults for everyone", "/settings/branding": "Branding",
 	}
 	for path, title := range pages {
 		code, body := a.get(path)
@@ -338,8 +338,24 @@ func TestPagesRender(t *testing.T) {
 			t.Errorf("%s: status %d, title %q or end of page missing", path, code, title)
 		}
 	}
-	if _, body := a.get("/settings"); !strings.Contains(body, `<h1 class="page-title">Preferences`) {
-		t.Error("/settings does not lead to the preferences page")
+	// The pages' old addresses still lead to them, with their query (a flash message) kept.
+	old := map[string]string{
+		"/account": "Profile &amp; password", "/account/preferences": "Preferences", "/account/keys": "API keys",
+		"/admin/sign-in": "Sign-in", "/admin/instance": "Fetching", "/admin/appearance": "Branding",
+	}
+	for path, title := range old {
+		if code, body := a.get(path); code != http.StatusOK || !strings.Contains(body, `<h1 class="page-title">`+title) {
+			t.Errorf("old address %s: status %d, does not lead to %q", path, code, title)
+		}
+	}
+	noFollow := &http.Client{Jar: a.c.Jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := noFollow.Get(a.url + "/account/keys?x=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if loc := res.Header.Get("Location"); loc != "/settings/keys?x=1" {
+		t.Errorf("/account/keys?x=1 redirects to %q, want /settings/keys?x=1", loc)
 	}
 }
 
@@ -568,5 +584,24 @@ func TestThemeCSS(t *testing.T) {
 	}
 	if css := themeCSS("red;}", "1"); strings.Contains(css, "red") {
 		t.Errorf("invalid color leaked into the stylesheet: %s", css)
+	}
+}
+
+// Defaults for everyone take every preference the Preferences page shows, validated by the same list.
+func TestDefaultsCoverPreferences(t *testing.T) {
+	a := newApp(t)
+	a.signUp()
+	a.post("/admin/defaults", url.Values{"hide_live": {"0", "1"}, "watched_percent": {"75"}, "text_size": {"large"}})
+	for key, want := range map[string]string{"hide_live": "1", "watched_percent": "75", "text_size": "large"} {
+		if v := db.Setting(a.db, db.DefaultPrefix+key); v != want {
+			t.Errorf("default %s = %q, want %q", key, v, want)
+		}
+	}
+	a.post("/admin/defaults", url.Values{"watched_percent": {"10"}})
+	if v := db.Setting(a.db, db.DefaultPrefix+"watched_percent"); v != "75" {
+		t.Errorf("watched_percent default = %q after an out-of-range value, want 75 kept", v)
+	}
+	if _, body := a.get("/settings/defaults"); !strings.Contains(body, `name="text_size" value="large" checked`) {
+		t.Error("the Defaults page does not show the stored default")
 	}
 }

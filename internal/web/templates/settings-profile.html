@@ -1,7 +1,6 @@
-{{define "title"}}My account · {{.Brand.Name}}{{end}}
-{{define "main"}}
-<p class="eyebrow">Account</p>
-<h1 class="page-title">My account</h1>
+{{define "title"}}Profile &amp; password · {{.Brand.Name}}{{end}}
+{{define "main"}}{{template "settings-start" .}}
+<h1 class="page-title">Profile &amp; password</h1>
 <div class="stack">
   <form class="panel" method="post" action="/account/profile">
     <h2>Profile</h2>
@@ -40,6 +39,5 @@
       <div><strong>Delete my account</strong><br><small class="muted">Removes you and everything above from {{.Brand.Name}}.</small></div>
       <label class="check"><input type="checkbox" name="confirm" value="1" required> I am sure</label><button class="button danger">Delete account</button></form>
   </div>
-  <p class="muted">TubeShelf {{.Version}}</p>
 </div>
-{{end}}
+{{template "settings-end"}}{{end}}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/samumatic/tubeshelf/internal/auth"
@@ -65,7 +64,7 @@ func (s *Server) firstRunChecklist(r *http.Request) []checkItem {
 	items := []checkItem{
 		{Label: "Follow your first channels", Hint: "Add them one by one or import your YouTube subscriptions.", URL: "/channels/import", Action: "Import", Done: subs > 0},
 		{Label: "Add the people who will use it", Hint: "Create accounts, turn on sign-up, or connect a login provider.", URL: "/admin/users?add=1#add", Action: "Add user", Done: users > 1 || providers > 0 || db.Setting(s.DB, "public_registration") == "1"},
-		{Label: "Make it yours", Hint: "Name, logo and colour.", URL: "/admin/appearance", Action: "Branding", Done: branded},
+		{Label: "Make it yours", Hint: "Name, logo and colour.", URL: "/settings/branding", Action: "Branding", Done: branded},
 	}
 	for _, it := range items {
 		if !it.Done {
@@ -110,34 +109,43 @@ func (s *Server) removeChannel(w http.ResponseWriter, r *http.Request) {
 // saveUserDefaults sets what people get until they choose for themselves.
 func (s *Server) saveUserDefaults(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
-	for _, key := range []string{"theme", "view", "hide_shorts", "sponsorblock", "autoplay_next", "click_to_load"} {
-		vals := r.PostForm[key]
-		if len(vals) == 0 {
+	for key, vals := range r.PostForm {
+		p, known := findPref(key)
+		if !known || len(vals) == 0 {
 			continue
 		}
+		// Switches send a hidden "0" first and "1" after it when on.
 		v := vals[len(vals)-1]
-		if allowed := userChoices[key]; allowed != nil && !slices.Contains(allowed, v) || allowed == nil && v != "0" && v != "1" {
-			fail(w, r, "/admin/instance", errors.New("unknown value for "+key))
+		if !p.valid(v) {
+			if isFetch(r) {
+				http.Error(w, "unknown value for "+key, http.StatusBadRequest)
+				return
+			}
+			fail(w, r, "/settings/defaults", errors.New("unknown value for "+key))
 			return
 		}
 		db.SetSetting(s.DB, db.DefaultPrefix+key, v)
 	}
-	ok(w, r, "/admin/instance#defaults", "Saved. People who have not changed these themselves see the new defaults.")
+	if isFetch(r) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	ok(w, r, "/settings/defaults", "Saved. People who have not changed these themselves see the new defaults.")
 }
 
 func (s *Server) instanceDanger(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("confirm") != "1" {
-		fail(w, r, "/admin/instance#danger", errors.New("tick the box to confirm first"))
+		fail(w, r, "/settings/sign-in#danger", errors.New("tick the box to confirm first"))
 		return
 	}
 	me := s.user(r)
 	switch r.FormValue("action") {
 	case "sessions":
 		s.DB.Exec(`DELETE FROM sessions WHERE user_id != ?`, me.ID)
-		ok(w, r, "/admin/instance#danger", "Everyone else is signed out.")
+		ok(w, r, "/settings/sign-in#danger", "Everyone else is signed out.")
 	case "keys":
 		s.DB.Exec(`DELETE FROM api_keys`)
-		ok(w, r, "/admin/instance#danger", "Every API key is deleted, yours included.")
+		ok(w, r, "/settings/sign-in#danger", "Every API key is deleted, yours included.")
 	default:
 		http.Error(w, "unknown action", http.StatusBadRequest)
 	}

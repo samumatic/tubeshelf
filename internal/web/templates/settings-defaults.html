@@ -1,0 +1,12 @@
+{{define "title"}}Defaults for everyone · {{.Brand.Name}}{{end}}
+{{define "main"}}{{template "settings-start" .}}
+<h1 class="page-title">Defaults for everyone</h1>
+<p class="lead muted">What people get until they change it in their own Preferences.</p>
+<form class="stack" method="post" action="/admin/defaults" data-autosave>
+  {{range .Groups}}<div class="panel rows">
+    <h2>{{.Title}}</h2>
+    {{range .Items}}{{template "pref-row" (prefRow . $.Defaults)}}{{end}}
+  </div>{{end}}
+  <p class="autosave-fallback"><button class="button primary">Save defaults</button></p>
+</form>
+{{template "settings-end"}}{{end}}

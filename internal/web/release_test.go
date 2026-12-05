@@ -484,7 +484,7 @@ func TestSignInFlowAndForbiddenPage(t *testing.T) {
 
 	req, _ := http.NewRequest(http.MethodPost, a.url+"/account/preferences", strings.NewReader("theme=dark"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Referer", a.url+"/account/preferences")
+	req.Header.Set("Referer", a.url+"/settings/preferences")
 	res, err = (&http.Client{Jar: a.c.Jar, CheckRedirect: anon.CheckRedirect}).Do(req)
 	if err != nil {
 		t.Fatal(err)

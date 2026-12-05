@@ -650,7 +650,7 @@ async function openWatch(url) {
 // A page kept for Back (bfcache) after signing out elsewhere must not show the old account.
 addEventListener('pageshow', async (e) => {
   if (!e.persisted || !document.querySelector('.shell')) return;
-  const who = await fetch('/account', { method: 'HEAD', redirect: 'manual' }).catch(() => null);
+  const who = await fetch('/settings/profile', { method: 'HEAD', redirect: 'manual' }).catch(() => null);
   if (who?.type === 'opaqueredirect') location.reload();
 });
 addEventListener('popstate', () => {
@@ -737,3 +737,33 @@ document.addEventListener('click', async (e) => {
   try { await navigator.clipboard.writeText(src.value); } catch { document.execCommand('copy'); }
   const t = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = t; }, 1500);
 });
+
+// Settings forms save each change on its own; their Save button is for browsers without JavaScript.
+for (const form of document.querySelectorAll('form[data-autosave]')) {
+  form.querySelector('.autosave-fallback')?.setAttribute('hidden', '');
+  // Enter in a number field: leaving the field fires change, which saves it.
+  form.addEventListener('submit', (e) => { e.preventDefault(); document.activeElement?.blur(); });
+  form.addEventListener('change', async (e) => {
+    const el = e.target;
+    if (!el.name) return;
+    if (!el.checkValidity()) { el.reportValidity(); return; }
+    const value = el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value;
+    const res = await fetch(form.action, { method: 'POST', body: new URLSearchParams({ [el.name]: value }), headers: { 'X-Requested-With': 'fetch' } }).catch(() => null);
+    if (!res) return offline();
+    if (!res.ok) return snack('Not saved. Reload the page and try again.');
+    snack('Saved');
+    // Your own Preferences show at once; the admin's Defaults do not change this page.
+    if (!form.hasAttribute('data-live')) return;
+    const root = document.documentElement;
+    if (el.name === 'theme') {
+      root.dataset.theme = value;
+      document.querySelector('meta[name="color-scheme"]').content = value === 'system' ? 'dark light' : value;
+      const label = document.querySelector('#account-menu .has-sub small');
+      if (label) label.textContent = value;
+      for (const b of document.querySelectorAll('#theme-menu button')) b.setAttribute('aria-checked', b.value === value);
+    } else if (el.name === 'text_size') {
+      root.classList.remove('text-large', 'text-larger');
+      if (value !== 'normal') root.classList.add(`text-${value}`);
+    }
+  });
+}

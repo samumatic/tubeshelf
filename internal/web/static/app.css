@@ -876,8 +876,9 @@ tr.paused td:not(.end) { opacity: .6; }
 .done .check-mark { background: var(--success-soft); color: var(--success-fg); box-shadow: none; }
 .row.between { justify-content: space-between; }
 .fields.even { max-width: none; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; }
-.unit-input { display: flex; align-items: center; gap: var(--s2); }
-.unit-input input:not([type="checkbox"]) { width: 7em; flex: none; }
+/* A number with its unit after it. The selector outweighs the base input rule, whose width: 100% pushed the unit out of its box. */
+.unit-input { display: flex; align-items: center; gap: var(--s2); color: var(--fg-muted); font-weight: 400; white-space: nowrap; }
+.unit-input > input:not([type="checkbox"]):not([type="file"]):not([type="range"]) { width: 6em; flex: none; text-align: right; }
 .danger-zone { box-shadow: inset 0 0 0 1px var(--danger-border); }
 .danger-row { display: grid; grid-template-columns: 1fr auto auto; gap: var(--s3); align-items: center; padding: var(--s3) 0; border-top: 1px solid var(--border); }
 @media (max-width: 639px) { .danger-row { grid-template-columns: 1fr; } }
@@ -935,3 +936,52 @@ tr.paused td:not(.end) { opacity: .6; }
 html.text-large { font-size: 112.5%; }
 html.text-larger { font-size: 137.5%; }
 html.text-larger .videos { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+
+/* ---------- Settings area ---------- */
+/* A section list beside the page; below 1100px the list moves to /settings and each page links back to it. */
+.settings { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: var(--s6) 48px; align-items: start; }
+.settings-body { min-width: 0; }
+.settings-nav { position: sticky; top: 40px; display: grid; gap: 2px; }
+.settings-nav h2 { margin: 0; padding: var(--s5) var(--s3) var(--s1); font-size: 0.8125rem; line-height: 1.25rem; font-weight: 500; color: var(--fg-muted); }
+.settings-nav h2:first-child { padding-top: 0; }
+.settings-nav a { display: flex; align-items: center; min-height: 36px; padding: 0 var(--s3); border-radius: var(--radius-sm); font-size: 0.9375rem; color: var(--fg-muted); transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+.settings-nav a:hover { background: var(--fill-hover); color: var(--fg); }
+.settings-nav a[aria-current] { background: var(--fill-selected); color: var(--fg); font-weight: 600; }
+.settings-back { display: none; }
+@media (max-width: 1099px) {
+  .settings { grid-template-columns: minmax(0, 1fr); }
+  .settings-nav { display: none; }
+  .settings-back { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin: -12px 0 0 -6px; color: var(--fg-muted); font-size: 0.9375rem; font-weight: 500; }
+  .settings-back svg { width: 18px; height: 18px; }
+  .settings-back:hover { color: var(--fg); }
+  .settings-body > .eyebrow { display: none; }
+}
+.nav-item.nav-end { margin-top: auto; }
+.hub-text { display: grid; }
+.hub-text small { color: var(--fg-muted); font-size: 0.8125rem; line-height: 1.125rem; font-weight: 400; }
+.hub a:has(.hub-text) { padding-block: var(--s2); }
+.hub a > .hub-text { flex: 1; margin-left: 0; }
+
+/* Settings rows: label and hint on the left, the control on the right. */
+.panel.rows { gap: 0; padding: var(--s2) 0; }
+.panel.rows > h2 { padding: var(--s3) var(--s5) var(--s1); }
+.panel .setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s2) var(--s5); min-height: 60px; padding: var(--s3) var(--s5); box-shadow: inset 0 1px 0 var(--border); font-size: 0.9375rem; line-height: 1.375rem; font-weight: 400; }
+.panel.rows > h2 + .setting { box-shadow: none; }
+label.setting { cursor: pointer; }
+.setting-label { font-weight: 500; }
+.setting .hint { margin-top: 2px; }
+.setting-actions { display: flex; justify-content: flex-end; padding: var(--s3) var(--s5) var(--s2); box-shadow: inset 0 1px 0 var(--border); }
+.autosave-fallback[hidden] { display: none; }
+/* Segmented radio choices, styled like the segmented buttons. */
+.panel .segmented.seg-radio label { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0; height: calc(var(--h-sm) - 4px); padding: 0 12px; border-radius: calc(var(--radius-sm) - 2px); color: var(--fg-muted); font-size: 0.8125rem; line-height: 1rem; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.panel .segmented.seg-radio label:hover { color: var(--fg); }
+.panel .segmented.seg-radio label:has(:checked) { background: var(--surface-raised, var(--surface)); color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), inset 0 0 0 1px var(--border); }
+.panel .segmented.seg-radio label:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: 1px; }
+.segmented.seg-radio input:not([type="checkbox"]):not([type="file"]):not([type="range"]) { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+@media (forced-colors: active) { .panel .segmented.seg-radio label:has(:checked) { outline: 2px solid Highlight; outline-offset: -2px; } }
+@media (max-width: 860px) { .panel .segmented.seg-radio label { height: 40px; } }
+@media (max-width: 639px) {
+  .panel.rows > h2, .panel .setting, .setting-actions { padding-inline: var(--s4); }
+  .panel .setting:has(.segmented) { grid-template-columns: minmax(0, 1fr); }
+  .panel .setting:has(.segmented) .segmented { justify-self: start; max-width: 100%; overflow-x: auto; }
+}

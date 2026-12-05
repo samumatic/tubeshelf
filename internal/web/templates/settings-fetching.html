@@ -1,0 +1,16 @@
+{{define "title"}}Fetching · {{.Brand.Name}}{{end}}
+{{define "main"}}{{template "settings-start" .}}
+<h1 class="page-title">Fetching</h1>
+<form class="stack" method="post" action="/admin/settings">
+  <div class="panel rows">
+    <h2>New videos</h2>
+    <label class="setting"><span><span class="setting-label">Check for new videos every</span><small class="hint">5 to 1440. More often finds new videos sooner but makes more requests to YouTube.</small></span>
+      <span class="unit-input"><input type="number" name="refresh_minutes" min="5" max="1440" value="{{.Instance.refresh_minutes}}" required> min</span></label>
+    <label class="setting"><span><span class="setting-label">Channels checked at once</span><small class="hint">1 to 16. Keep it low (3) so YouTube does not start blocking requests.</small></span>
+      <span class="unit-input"><input type="number" name="fetch_concurrency" min="1" max="16" value="{{.Instance.fetch_concurrency}}" required></span></label>
+    <label class="setting"><span><span class="setting-label">Keep videos for</span><small class="hint">7 to 3650. Older videos are deleted, except ones in someone's Watch later or history.</small></span>
+      <span class="unit-input"><input type="number" name="retention_days" min="7" max="3650" value="{{.Instance.retention_days}}" required> days</span></label>
+    <div class="setting-actions"><button class="button primary">Save</button></div>
+  </div>
+</form>
+{{template "settings-end"}}{{end}}

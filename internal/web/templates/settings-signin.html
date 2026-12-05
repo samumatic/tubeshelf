@@ -19,8 +19,7 @@
 <label class="check"><input type="checkbox" role="switch" name="auto_provision" value="1" {{if .AutoProvision}}checked{{end}}> Create an account for anyone the provider lets in <small class="muted">· off: only people with an account here can sign in</small></label>
 <label class="check"><input type="checkbox" role="switch" name="enabled" value="1" {{if or .Enabled (not .ID)}}checked{{end}}> Offer it on the sign-in page</label>
 {{end}}
-{{define "main"}}
-<p class="eyebrow">Administration</p>
+{{define "main"}}{{template "settings-start" .}}
 <h1 class="page-title">Sign-in</h1>
 <div class="stack">
   <form class="panel" method="post" action="/admin/settings">
@@ -55,5 +54,14 @@
         {{template "provider-fields" (newProvider)}}<p><button class="button primary">Add provider</button></p></form>
     </details>
   </div>
+  <div class="panel danger-zone" id="danger">
+    <h2>Danger zone</h2>
+    <form class="danger-row" method="post" action="/admin/danger"><input type="hidden" name="action" value="sessions">
+      <div><strong>Sign everyone else out</strong><br><small class="muted">For a lost device or a shared password. Nothing is deleted.</small></div>
+      <label class="check"><input type="checkbox" name="confirm" value="1" required> I am sure</label><button class="button danger">Sign out</button></form>
+    <form class="danger-row" method="post" action="/admin/danger"><input type="hidden" name="action" value="keys">
+      <div><strong>Delete every API key</strong><br><small class="muted">Scripts and apps using one stop working until someone makes a new key.</small></div>
+      <label class="check"><input type="checkbox" name="confirm" value="1" required> I am sure</label><button class="button danger">Delete keys</button></form>
+  </div>
 </div>
-{{end}}
+{{template "settings-end"}}{{end}}

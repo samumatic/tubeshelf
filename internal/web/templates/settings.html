@@ -1,0 +1,24 @@
+{{define "title"}}Settings · {{.Brand.Name}}{{end}}
+{{define "main"}}
+<h1 class="page-title">Settings</h1>
+<div class="stack">
+  <div class="panel">
+    <h2>You</h2>
+    <ul class="hub">
+      <li><a href="/settings/profile">{{template "i-user"}}<span class="hub-text">Profile &amp; password<small>Name, password, sign-in link, deleting your data</small></span><span>{{template "i-chevron"}}</span></a></li>
+      <li><a href="/settings/preferences">{{template "i-settings"}}<span class="hub-text">Preferences<small>Theme, feed, hidden videos, player</small></span><span>{{template "i-chevron"}}</span></a></li>
+      <li><a href="/settings/keys">{{template "i-key"}}<span class="hub-text">API keys<small>For scripts that manage subscriptions</small></span><span>{{template "i-chevron"}}</span></a></li>
+    </ul>
+  </div>
+  {{if .User.IsAdmin}}<div class="panel">
+    <h2>This server</h2>
+    <ul class="hub">
+      <li><a href="/settings/sign-in">{{template "i-key"}}<span class="hub-text">Sign-in<small>Sign-up, login providers, signing everyone out</small></span><span>{{template "i-chevron"}}</span></a></li>
+      <li><a href="/settings/fetching">{{template "i-server"}}<span class="hub-text">Fetching<small>How often channels are checked, how long videos stay</small></span><span>{{template "i-chevron"}}</span></a></li>
+      <li><a href="/settings/defaults">{{template "i-users"}}<span class="hub-text">Defaults for everyone<small>Preferences people start with</small></span><span>{{template "i-chevron"}}</span></a></li>
+      <li><a href="/settings/branding">{{template "i-theme"}}<span class="hub-text">Branding<small>Name, logo, background, colour</small></span><span>{{template "i-chevron"}}</span></a></li>
+    </ul>
+  </div>{{end}}
+  <p class="muted">TubeShelf {{.Version}}</p>
+</div>
+{{end}}

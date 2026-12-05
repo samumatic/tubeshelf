@@ -12,7 +12,7 @@ var Defaults = map[string]string{
 	"retention_days":      "270",
 	"public_registration": "0",
 	"oidc_only":           "0",
-	// Appearance (Administration › Appearance).
+	// Appearance (Settings › Branding).
 	"app_name":        "TubeShelf",
 	"layout":          "backdrop", // backdrop | plain
 	"primary":         "",         // "" = monochrome, else #rrggbb
