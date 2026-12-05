@@ -216,7 +216,9 @@ func (s *Server) keysPage(w http.ResponseWriter, r *http.Request) {
 	newKey := ""
 	if c, err := r.Cookie(keyCookie); err == nil {
 		newKey = c.Value
-		http.SetCookie(w, &http.Cookie{Name: keyCookie, Path: "/settings/keys", MaxAge: -1})
+		// Cleared with the attributes it was set with, so the browser matches and drops it.
+		http.SetCookie(w, &http.Cookie{Name: keyCookie, Path: "/settings/keys", HttpOnly: true,
+			Secure: isHTTPS(r), SameSite: http.SameSiteStrictMode, MaxAge: -1})
 	}
 	s.render(w, r, "settings-keys", M{"Keys": keys, "NewKey": newKey})
 }
