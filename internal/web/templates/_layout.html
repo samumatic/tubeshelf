@@ -113,6 +113,15 @@
   </ul>
   <footer><button type="button" class="button palette-close" data-palette-close>Close</button><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span></footer>
 </dialog>
+{{/* One confirmation for every destructive action: buttons with data-confirm open it (app.js). */}}
+<dialog class="keys-dialog confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <h2 id="confirm-title"></h2>
+    <p class="muted" data-confirm-detail></p>
+    <label class="confirm-type" hidden><span>Type <strong data-confirm-expect></strong> to confirm</span><input type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <div class="row confirm-buttons"><button class="button" value="cancel" formnovalidate>Cancel</button><button class="button danger-solid" value="ok"></button></div>
+  </form>
+</dialog>
 <dialog class="keys-dialog" id="site-keys" aria-label="Keyboard shortcuts">
   <h2>Keyboard shortcuts</h2>
   <dl>

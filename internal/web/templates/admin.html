@@ -43,7 +43,7 @@
         <td data-label="Last worked">{{if .LastOK}}{{ago .LastOK}}{{else}}never{{end}}</td>
         <td class="end"><form method="post" action="/admin/channels/{{.ID}}/retry"><button class="button small">Retry now</button></form>
           <details class="menu"><summary>Remove</summary><div>
-            <form class="stack-sm" method="post" action="/admin/channels/{{.ID}}/remove"><label class="check"><input type="checkbox" name="confirm" value="1" required> Unfollow {{.Title}} for all {{.Subscribers}} people and delete its videos</label><button class="button danger">Remove channel</button></form>
+            <form class="stack-sm" method="post" action="/admin/channels/{{.ID}}/remove"><label class="check confirm-fallback"><input type="checkbox" name="confirm" value="1" required> Unfollow {{.Title}} for all {{.Subscribers}} people and delete its videos</label><button class="button danger" data-confirm="Remove {{.Title}}?" data-confirm-detail="Unfollows it for all {{.Subscribers}} people and deletes its videos." data-confirm-button="Remove channel">Remove channel</button></form>
           </div></details></td>
       </tr>{{end}}</tbody>
     </table>

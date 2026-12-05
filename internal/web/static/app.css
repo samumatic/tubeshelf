@@ -985,3 +985,13 @@ label.setting { cursor: pointer; }
   .panel .setting:has(.segmented) { grid-template-columns: minmax(0, 1fr); }
   .panel .setting:has(.segmented) .segmented { justify-self: start; max-width: 100%; overflow-x: auto; }
 }
+
+/* The one confirmation dialog for destructive actions. */
+.confirm-dialog h2 { margin-bottom: var(--s2); }
+.confirm-dialog p { margin-bottom: var(--s4); font-size: 0.9375rem; }
+.confirm-type { display: grid; gap: 6px; margin-bottom: var(--s4); font-size: 0.875rem; }
+.confirm-type[hidden], .confirm-fallback[hidden], .confirm-dialog p[hidden] { display: none; }
+.confirm-buttons { justify-content: flex-end; }
+.button.danger-solid { background: var(--danger-fill, var(--danger-solid)); color: #fff; }
+.button.danger-solid:hover { background: var(--danger-fill-hover, var(--danger-solid)); }
+.button.danger-solid:disabled { opacity: 0.45; cursor: not-allowed; }

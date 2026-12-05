@@ -31,13 +31,13 @@
     <p class="muted">None of these can be undone.</p>
     <form class="danger-row" method="post" action="/account/danger"><input type="hidden" name="action" value="history">
       <div><strong>Clear watch history</strong><br><small class="muted">Forgets what you played, progress and watched marks.</small></div>
-      <label class="check"><input type="checkbox" name="confirm" value="1" required> I am sure</label><button class="button danger">Clear history</button></form>
+      <label class="check confirm-fallback"><input type="checkbox" name="confirm" value="1" required> I am sure</label><button class="button danger" data-confirm="Clear your watch history?" data-confirm-detail="Forgets what you played, progress and watched marks. This cannot be undone." data-confirm-button="Clear history">Clear history</button></form>
     <form class="danger-row" method="post" action="/account/danger"><input type="hidden" name="action" value="subscriptions">
       <div><strong>Delete all subscriptions</strong><br><small class="muted">Unfollows every channel and empties your lists. Export first if you may want them back.</small></div>
-      <label class="check"><input type="checkbox" name="confirm" value="1" required> I am sure</label><button class="button danger">Delete subscriptions</button></form>
+      <label class="check confirm-fallback"><input type="checkbox" name="confirm" value="1" required> I am sure</label><button class="button danger" data-confirm="Delete all subscriptions?" data-confirm-detail="Unfollows every channel and empties your lists. Export first if you may want them back. This cannot be undone." data-confirm-button="Delete subscriptions">Delete subscriptions</button></form>
     <form class="danger-row" method="post" action="/account/danger"><input type="hidden" name="action" value="account">
       <div><strong>Delete my account</strong><br><small class="muted">Removes you and everything above from {{.Brand.Name}}.</small></div>
-      <label class="check"><input type="checkbox" name="confirm" value="1" required> I am sure</label><button class="button danger">Delete account</button></form>
+      <label class="check confirm-fallback"><input type="checkbox" name="confirm" value="1" required> I am sure</label><button class="button danger" data-confirm="Delete your account?" data-confirm-detail="Removes you, your subscriptions, lists and history from {{.Brand.Name}}. This cannot be undone." data-confirm-button="Delete account" data-confirm-type="{{.User.Email}}">Delete account</button></form>
   </div>
 </div>
 {{template "settings-end"}}{{end}}

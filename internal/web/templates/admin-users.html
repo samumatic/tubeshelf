@@ -63,7 +63,7 @@
               {{if and (not .HasPass) (not .OIDC)}}<form method="post" action="/admin/users/{{.ID}}"><input type="hidden" name="action" value="invite"><button class="button">Show invite link</button></form>{{end}}{{end}}
               {{if ne .ID $.User.ID}}
               <form method="post" action="/admin/users/{{.ID}}"><input type="hidden" name="action" value="{{if .Disabled}}resume{{else}}pause{{end}}"><button class="button">{{if .Disabled}}Let them sign in again{{else}}Pause account{{end}}</button>{{if not .Disabled}} <small class="muted">Signs them out; nothing is deleted.</small>{{end}}</form>
-              <form class="stack-sm" method="post" action="/admin/users/{{.ID}}"><input type="hidden" name="action" value="delete"><label class="check"><input type="checkbox" name="confirm" value="1" required> Yes, delete {{or .Name .Email}} and their data</label><button class="button danger">Delete user</button></form>
+              <form class="stack-sm" method="post" action="/admin/users/{{.ID}}"><input type="hidden" name="action" value="delete"><label class="check confirm-fallback"><input type="checkbox" name="confirm" value="1" required> Yes, delete {{or .Name .Email}} and their data</label><button class="button danger" data-confirm="Delete {{or .Name .Email}}?" data-confirm-detail="Removes the account and all of its subscriptions, lists and history. This cannot be undone." data-confirm-button="Delete user">Delete user</button></form>
               {{end}}
             </div></details></td>
         </tr>{{end}}

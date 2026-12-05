@@ -123,10 +123,47 @@ document.addEventListener('beforetoggle', (e) => {
 }, true);
 addEventListener('scroll', () => document.querySelectorAll('.row-menu:popover-open').forEach((m) => m.hidePopover()), { passive: true });
 
-document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-confirm]');
-  if (el && !confirm(el.dataset.confirm)) e.preventDefault();
-});
+// Destructive actions ask once, in one dialog. Without JavaScript the form's "I am sure" box does the same job.
+{
+  const dialog = document.getElementById('confirm-dialog');
+  if (dialog) for (const box of document.querySelectorAll('.confirm-fallback')) box.hidden = true;
+  let pending = null;
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-confirm]');
+    if (!el) return;
+    if (el.dataset.confirmed) { delete el.dataset.confirmed; return; }
+    e.preventDefault();
+    if (!dialog) { if (confirm(el.dataset.confirm)) submit(el); return; }
+    pending = el;
+    dialog.querySelector('h2').textContent = el.dataset.confirm;
+    const detail = dialog.querySelector('[data-confirm-detail]');
+    detail.textContent = el.dataset.confirmDetail || '';
+    detail.hidden = !el.dataset.confirmDetail;
+    const ok = dialog.querySelector('button[value="ok"]');
+    ok.textContent = el.dataset.confirmButton || 'Delete';
+    const typed = dialog.querySelector('.confirm-type');
+    const input = typed.querySelector('input');
+    typed.hidden = !el.dataset.confirmType;
+    input.value = '';
+    ok.disabled = Boolean(el.dataset.confirmType);
+    dialog.querySelector('[data-confirm-expect]').textContent = el.dataset.confirmType || '';
+    input.oninput = () => { ok.disabled = input.value.trim().toLowerCase() !== (el.dataset.confirmType || '').toLowerCase(); };
+    dialog.returnValue = '';
+    dialog.showModal();
+    (el.dataset.confirmType ? input : dialog.querySelector('button[value="cancel"]')).focus();
+  });
+  dialog?.addEventListener('close', () => {
+    const el = pending;
+    pending = null;
+    if (el && dialog.returnValue === 'ok') submit(el);
+  });
+  function submit(el) {
+    const box = el.form?.querySelector('.confirm-fallback input');
+    if (box) box.checked = true;
+    el.dataset.confirmed = '1';
+    el.click();
+  }
+}
 
 // Validation: a field is checked when you leave it, not while you type, and
 // the message says what to do. The browser's own bubbles are switched off.
