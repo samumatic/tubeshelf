@@ -177,22 +177,27 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
 	var sso string
 	s.DB.QueryRow(`SELECT coalesce((SELECT p.name FROM oidc_providers p WHERE p.issuer = u.oidc_issuer LIMIT 1), 'your login provider')
 		FROM users u WHERE u.id = ? AND u.oidc_subject IS NOT NULL`, s.user(r).ID).Scan(&sso)
-	s.render(w, r, "account", M{"SSO": sso})
+	s.render(w, r, "settings-profile", M{"SSO": sso})
 }
 
 // unlinkSSO detaches the login provider; the account then signs in with its password only.
 func (s *Server) unlinkSSO(w http.ResponseWriter, r *http.Request) {
 	u := s.user(r)
 	if !u.HasPass {
-		fail(w, r, "/account", errors.New("set a password first, or you could not sign in any more"))
+		fail(w, r, "/settings/profile", errors.New("set a password first, or you could not sign in any more"))
 		return
 	}
 	s.DB.Exec(`UPDATE users SET oidc_subject = NULL, oidc_issuer = NULL WHERE id = ?`, u.ID)
-	ok(w, r, "/account", "Unlinked. Signing in through the provider again links it again; use your email and password instead.")
+	ok(w, r, "/settings/profile", "Unlinked. Signing in through the provider again links it again; use your email and password instead.")
 }
 
 func (s *Server) preferencesPage(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, "preferences", nil)
+	s.render(w, r, "settings-preferences", M{"Groups": prefGroups})
+}
+
+// settingsPage lists the settings sections; on a phone it is the way into them.
+func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, "settings", nil)
 }
 
 func (s *Server) keysPage(w http.ResponseWriter, r *http.Request) {
@@ -211,9 +216,11 @@ func (s *Server) keysPage(w http.ResponseWriter, r *http.Request) {
 	newKey := ""
 	if c, err := r.Cookie(keyCookie); err == nil {
 		newKey = c.Value
-		http.SetCookie(w, &http.Cookie{Name: keyCookie, Path: "/account/keys", MaxAge: -1})
+		// Cleared with the attributes it was set with, so the browser matches and drops it.
+		http.SetCookie(w, &http.Cookie{Name: keyCookie, Path: "/settings/keys", HttpOnly: true,
+			Secure: isHTTPS(r), SameSite: http.SameSiteStrictMode, MaxAge: -1})
 	}
-	s.render(w, r, "keys", M{"Keys": keys, "NewKey": newKey})
+	s.render(w, r, "settings-keys", M{"Keys": keys, "NewKey": newKey})
 }
 
 // allowed values per user setting; nil means "0 or 1".
@@ -265,32 +272,32 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	// The feed's filter buttons save here too; only the preferences page says so.
 	msg := ""
-	if ref, err := url.Parse(r.Referer()); err == nil && ref.Path == "/account/preferences" {
+	if ref, err := url.Parse(r.Referer()); err == nil && ref.Path == "/settings/preferences" {
 		msg = "Preferences saved"
 	}
-	ok(w, r, "/account/preferences", msg)
+	ok(w, r, "/settings/preferences", msg)
 }
 
 func (s *Server) saveProfile(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.FormValue("name"))
 	if len(name) > 80 {
-		fail(w, r, "/account", errors.New("name is too long"))
+		fail(w, r, "/settings/profile", errors.New("name is too long"))
 		return
 	}
 	s.DB.Exec(`UPDATE users SET name = ? WHERE id = ?`, name, s.user(r).ID)
-	ok(w, r, "/account", "Profile saved")
+	ok(w, r, "/settings/profile", "Profile saved")
 }
 
 func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	u := s.user(r)
 	if u.HasPass {
 		if _, err := auth.Login(s.DB, u.Email, r.FormValue("current")); err != nil {
-			fail(w, r, "/account", errors.New("current password is wrong"))
+			fail(w, r, "/settings/profile", errors.New("current password is wrong"))
 			return
 		}
 	}
 	if err := auth.SetPassword(s.DB, u.ID, r.FormValue("new")); err != nil {
-		fail(w, r, "/account", err)
+		fail(w, r, "/settings/profile", err)
 		return
 	}
 	s.DB.Exec(`UPDATE users SET must_change_password = 0 WHERE id = ?`, u.ID)
@@ -301,7 +308,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setSession(w, r, tok)
-	ok(w, r, "/account", "Password changed, other devices were signed out")
+	ok(w, r, "/settings/profile", "Password changed, other devices were signed out")
 }
 
 func (s *Server) addAPIKey(w http.ResponseWriter, r *http.Request) {
@@ -311,19 +318,19 @@ func (s *Server) addAPIKey(w http.ResponseWriter, r *http.Request) {
 	}
 	key, err := auth.NewAPIKey(s.DB, s.user(r).ID, name)
 	if err != nil {
-		fail(w, r, "/account/keys", err)
+		fail(w, r, "/settings/keys", err)
 		return
 	}
 	// Shown once on the next page; only the hash is stored. A short-lived
 	// cookie carries it there so the key never appears in a URL.
-	http.SetCookie(w, &http.Cookie{Name: keyCookie, Value: key, Path: "/account/keys", HttpOnly: true,
+	http.SetCookie(w, &http.Cookie{Name: keyCookie, Value: key, Path: "/settings/keys", HttpOnly: true,
 		Secure: isHTTPS(r), SameSite: http.SameSiteStrictMode, MaxAge: 60})
-	http.Redirect(w, r, "/account/keys", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings/keys", http.StatusSeeOther)
 }
 
 func (s *Server) deleteAPIKey(w http.ResponseWriter, r *http.Request) {
 	s.DB.Exec(`DELETE FROM api_keys WHERE id = ? AND user_id = ?`, r.PathValue("id"), s.user(r).ID)
-	ok(w, r, "/account/keys", "API key deleted")
+	ok(w, r, "/settings/keys", "API key deleted")
 }
 
 // danger runs one of the destructive account actions. Each needs the
@@ -331,22 +338,22 @@ func (s *Server) deleteAPIKey(w http.ResponseWriter, r *http.Request) {
 func (s *Server) danger(w http.ResponseWriter, r *http.Request) {
 	u := s.user(r)
 	if r.FormValue("confirm") != "1" {
-		fail(w, r, "/account", errors.New("tick the confirmation box first"))
+		fail(w, r, "/settings/profile", errors.New("tick the confirmation box first"))
 		return
 	}
 	switch r.FormValue("action") {
 	case "history":
 		s.DB.Exec(`DELETE FROM watch_state WHERE user_id = ?`, u.ID)
-		ok(w, r, "/account", "Watch history and watched marks cleared")
+		ok(w, r, "/settings/profile", "Watch history and watched marks cleared")
 	case "subscriptions":
 		s.DB.Exec(`DELETE FROM lists WHERE user_id = ?`, u.ID)
 		s.DB.Exec(`DELETE FROM subscriptions WHERE user_id = ?`, u.ID)
-		ok(w, r, "/account", "All subscriptions and lists deleted")
+		ok(w, r, "/settings/profile", "All subscriptions and lists deleted")
 	case "account":
 		var admins int
 		s.DB.QueryRow(`SELECT count(*) FROM users WHERE is_admin = 1 AND id != ?`, u.ID).Scan(&admins)
 		if u.IsAdmin && admins == 0 {
-			fail(w, r, "/account", errors.New("you are the only admin; make someone else admin first"))
+			fail(w, r, "/settings/profile", errors.New("you are the only admin; make someone else admin first"))
 			return
 		}
 		s.DB.Exec(`DELETE FROM users WHERE id = ?`, u.ID)
@@ -421,11 +428,15 @@ func (s *Server) adminSignInPage(w http.ResponseWriter, r *http.Request) {
 	base := baseURL(r)
 	u, _ := url.Parse(base)
 	local := u != nil && (u.Hostname() == "localhost" || strings.HasPrefix(u.Hostname(), "127.") || u.Hostname() == "::1")
-	s.render(w, r, "admin-signin", M{"Instance": s.instance(), "Providers": providers, "Callback": base + auth.CallbackPath, "LocalURL": local})
+	s.render(w, r, "settings-signin", M{"Instance": s.instance(), "Providers": providers, "Callback": base + auth.CallbackPath, "LocalURL": local})
 }
 
-func (s *Server) adminInstancePage(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, "admin-instance", M{"Instance": s.instance(), "Defaults": db.EffectiveDefaults(s.DB)})
+func (s *Server) fetchingPage(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, "settings-fetching", M{"Instance": s.instance()})
+}
+
+func (s *Server) defaultsPage(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, "settings-defaults", M{"Groups": prefGroups, "Defaults": db.EffectiveDefaults(s.DB)})
 }
 
 func (s *Server) saveInstanceSettings(w http.ResponseWriter, r *http.Request) {
@@ -437,7 +448,7 @@ func (s *Server) saveInstanceSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		n, err := strconv.Atoi(r.PostForm.Get(key))
 		if err != nil || n < lim[0] || n > lim[1] {
-			fail(w, r, "/admin/instance", errors.New(instanceLabels[key]+" must be a whole number from "+strconv.Itoa(lim[0])+" to "+strconv.Itoa(lim[1])))
+			fail(w, r, "/settings/fetching", errors.New(instanceLabels[key]+" must be a whole number from "+strconv.Itoa(lim[0])+" to "+strconv.Itoa(lim[1])))
 			return
 		}
 		db.SetSetting(s.DB, key, strconv.Itoa(n))
@@ -454,7 +465,7 @@ func (s *Server) saveInstanceSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		db.SetSetting(s.DB, key, v)
 	}
-	ok(w, r, "/admin/instance", "Settings saved")
+	ok(w, r, "/settings/fetching", "Settings saved")
 }
 
 var instanceLabels = map[string]string{
@@ -617,18 +628,18 @@ func (s *Server) adminSaveProvider(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.Enabled && p.Issuer != "" {
 		if err := s.checkIssuer(r, p.Issuer); err != nil {
-			fail(w, r, "/admin/sign-in", err)
+			fail(w, r, "/settings/sign-in", err)
 			return
 		}
 	}
 	var clash int
 	s.DB.QueryRow(`SELECT count(*) FROM oidc_providers WHERE name = ? COLLATE NOCASE AND id != ?`, p.Name, p.ID).Scan(&clash)
 	if clash > 0 {
-		fail(w, r, "/admin/sign-in", errors.New("another provider is already called "+p.Name+"; the sign-in buttons need different names"))
+		fail(w, r, "/settings/sign-in", errors.New("another provider is already called "+p.Name+"; the sign-in buttons need different names"))
 		return
 	}
 	if err := auth.SaveProvider(s.DB, s.Secret, p, r.FormValue("client_secret")); err != nil {
-		fail(w, r, "/admin/sign-in", err)
+		fail(w, r, "/settings/sign-in", err)
 		return
 	}
 	msg := "Saved " + p.Name + ". The sign-in page now offers it."
@@ -638,7 +649,7 @@ func (s *Server) adminSaveProvider(w http.ResponseWriter, r *http.Request) {
 	if p.AdminGroup != "" {
 		msg += " Admin rights now follow the " + p.AdminGroup + " group: people signing in through " + p.Name + " without it lose them (the last admin always keeps them)."
 	}
-	ok(w, r, "/admin/sign-in", msg)
+	ok(w, r, "/settings/sign-in", msg)
 }
 
 func (s *Server) adminDeleteProvider(w http.ResponseWriter, r *http.Request) {
@@ -646,5 +657,5 @@ func (s *Server) adminDeleteProvider(w http.ResponseWriter, r *http.Request) {
 	if providers, _ := auth.Providers(s.DB, true); len(providers) == 0 {
 		db.SetSetting(s.DB, "oidc_only", "0") // never lock everyone out
 	}
-	ok(w, r, "/admin/sign-in", "Login provider deleted. Accounts that used it keep their data and can sign in with a password if they have one.")
+	ok(w, r, "/settings/sign-in", "Login provider deleted. Accounts that used it keep their data and can sign in with a password if they have one.")
 }

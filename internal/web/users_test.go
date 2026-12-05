@@ -64,7 +64,7 @@ func TestInstanceDefaults(t *testing.T) {
 	}
 	a.post("/admin/users", url.Values{"email": {"new@example.com"}, "password": {"new password"}})
 	n := a.as("new@example.com", "new password")
-	if _, body := n.get("/account/preferences"); !strings.Contains(body, `value="list" checked`) && !strings.Contains(body, `value="list" selected`) {
+	if _, body := n.get("/settings/preferences"); !strings.Contains(body, `value="list" checked`) && !strings.Contains(body, `value="list" selected`) {
 		t.Error("an instance default does not reach a new user")
 	}
 }

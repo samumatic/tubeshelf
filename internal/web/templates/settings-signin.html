@@ -19,8 +19,7 @@
 <label class="check"><input type="checkbox" role="switch" name="auto_provision" value="1" {{if .AutoProvision}}checked{{end}}> Create an account for anyone the provider lets in <small class="muted">· off: only people with an account here can sign in</small></label>
 <label class="check"><input type="checkbox" role="switch" name="enabled" value="1" {{if or .Enabled (not .ID)}}checked{{end}}> Offer it on the sign-in page</label>
 {{end}}
-{{define "main"}}
-<p class="eyebrow">Administration</p>
+{{define "main"}}{{template "settings-start" .}}
 <h1 class="page-title">Sign-in</h1>
 <div class="stack">
   <form class="panel" method="post" action="/admin/settings">
@@ -40,7 +39,7 @@
     {{range .Providers}}
     <details class="provider"><summary>{{.Name}} {{if not .Enabled}}<span class="tag">off</span>{{end}}{{with .AdminGroup}} <span class="tag">admins: {{.}}</span>{{end}}</summary>
       <form method="post" action="/admin/providers"><input type="hidden" name="id" value="{{.ID}}">{{template "provider-fields" .}}<p><button class="button">Save</button></p></form>
-      <form method="post" action="/admin/providers/{{.ID}}/delete"><button class="link danger" data-confirm="Delete the login provider “{{.Name}}”? People who only sign in through it lose access.">Delete provider</button></form>
+      <form method="post" action="/admin/providers/{{.ID}}/delete"><button class="link danger" data-confirm="Delete the login provider “{{.Name}}”?" data-confirm-detail="People who only sign in through it lose access." data-confirm-button="Delete provider">Delete provider</button></form>
     </details>{{end}}
     <details class="provider" {{if not .Providers}}open{{end}}><summary>Add a provider</summary>
       <form method="post" action="/admin/providers" data-provider-form>
@@ -55,5 +54,14 @@
         {{template "provider-fields" (newProvider)}}<p><button class="button primary">Add provider</button></p></form>
     </details>
   </div>
+  <div class="panel danger-zone" id="danger">
+    <h2>Danger zone</h2>
+    <form class="danger-row" method="post" action="/admin/danger"><input type="hidden" name="action" value="sessions">
+      <div><strong>Sign everyone else out</strong><br><small class="muted">For a lost device or a shared password. Nothing is deleted.</small></div>
+      <label class="check confirm-fallback"><input type="checkbox" name="confirm" value="1" required> I am sure</label><button class="button danger" data-confirm="Sign everyone else out?" data-confirm-detail="Every other session ends, on every account. Nothing is deleted." data-confirm-button="Sign everyone out">Sign out</button></form>
+    <form class="danger-row" method="post" action="/admin/danger"><input type="hidden" name="action" value="keys">
+      <div><strong>Delete every API key</strong><br><small class="muted">Scripts and apps using one stop working until someone makes a new key.</small></div>
+      <label class="check confirm-fallback"><input type="checkbox" name="confirm" value="1" required> I am sure</label><button class="button danger" data-confirm="Delete every API key?" data-confirm-detail="Yours included. Scripts and apps using one stop working until someone makes a new key." data-confirm-button="Delete every key">Delete keys</button></form>
+  </div>
 </div>
-{{end}}
+{{template "settings-end"}}{{end}}

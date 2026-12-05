@@ -124,9 +124,10 @@ func (s *Server) Handler() (http.Handler, error) {
 	page("POST /lists/{id}", s.updateList)
 	page("POST /lists/{id}/channels", s.setListChannel)
 
-	page("GET /account", s.accountPage)
-	page("GET /account/preferences", s.preferencesPage)
-	page("GET /account/keys", s.keysPage)
+	page("GET /settings", s.settingsPage)
+	page("GET /settings/profile", s.accountPage)
+	page("GET /settings/preferences", s.preferencesPage)
+	page("GET /settings/keys", s.keysPage)
 	page("POST /account/preferences", s.saveSettings)
 	page("POST /account/profile", s.saveProfile)
 	page("POST /account/password", s.changePassword)
@@ -134,15 +135,27 @@ func (s *Server) Handler() (http.Handler, error) {
 	page("POST /account/keys/{id}/delete", s.deleteAPIKey)
 	page("POST /account/danger", s.danger)
 	page("POST /account/unlink", s.unlinkSSO)
-	// The preferences page lived here before the account pages; keeps bookmarks working.
-	mux.Handle("GET /settings", http.RedirectHandler("/account/preferences", http.StatusMovedPermanently))
+	// The settings pages lived under /account and /admin before the Settings area; keeps bookmarks working.
+	for from, to := range map[string]string{
+		"/account": "/settings/profile", "/account/preferences": "/settings/preferences", "/account/keys": "/settings/keys",
+		"/admin/sign-in": "/settings/sign-in", "/admin/instance": "/settings/fetching", "/admin/appearance": "/settings/branding",
+	} {
+		mux.HandleFunc("GET "+from, func(w http.ResponseWriter, r *http.Request) {
+			target := to
+			if r.URL.RawQuery != "" {
+				target += "?" + r.URL.RawQuery
+			}
+			http.Redirect(w, r, target, http.StatusMovedPermanently)
+		})
+	}
 
 	admin := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, s.requireUser(s.requireAdmin(h))) }
 	admin("GET /admin", s.adminStatusPage)
 	admin("GET /admin/users", s.adminUsersPage)
-	admin("GET /admin/sign-in", s.adminSignInPage)
-	admin("GET /admin/instance", s.adminInstancePage)
-	admin("GET /admin/appearance", s.adminAppearancePage)
+	admin("GET /settings/sign-in", s.adminSignInPage)
+	admin("GET /settings/fetching", s.fetchingPage)
+	admin("GET /settings/defaults", s.defaultsPage)
+	admin("GET /settings/branding", s.adminAppearancePage)
 	admin("POST /admin/appearance", s.saveAppearance)
 	admin("POST /admin/appearance/reset", s.resetBrandImage)
 	admin("POST /admin/settings", s.saveInstanceSettings)
@@ -209,6 +222,7 @@ func (s *Server) loadTemplates() error {
 		"inc":         func(i int) int { return i + 1 },
 		"linkify":     linkify,
 		"newProvider": func() auth.Provider { return auth.Provider{} },
+		"prefRow":     func(p pref, vals map[string]string) M { return M{"P": p, "V": vals[p.Key]} },
 	}
 	base, err := template.New("base").Funcs(funcs).ParseFS(templateFS, "templates/_*.html")
 	if err != nil {
@@ -235,8 +249,8 @@ type M = map[string]any
 // Only pages without side effects: the player is left out, it would contact YouTube before play.
 const speculationRules = `{"prerender": [{"eagerness": "moderate", "where": {"href_matches": [
   "/", "/later", "/history", "/library", "/channels", "/channels/import", "/lists",
-  "/account", "/account/preferences", "/account/keys", "/account/profile", "/account/password", "/account/danger",
-  "/admin", "/admin/users", "/admin/sign-in", "/admin/instance", "/admin/appearance"]}}]}`
+  "/settings", "/settings/profile", "/settings/preferences", "/settings/keys",
+  "/settings/sign-in", "/settings/fetching", "/settings/defaults", "/settings/branding", "/admin", "/admin/users"]}}]}`
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, page string, data M) {
 	if data == nil {
@@ -369,8 +383,8 @@ func (s *Server) requireUser(next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if u := s.user(r); u != nil {
 			// A temporary password from an admin: choose your own before anything else.
-			if u.MustChange && r.Method == http.MethodGet && r.URL.Path != "/account" && !isFetch(r) {
-				http.Redirect(w, r, "/account?"+signFlash(url.Values{"msg": {"Choose your own password to continue."}}).Encode()+"#password", http.StatusSeeOther)
+			if u.MustChange && r.Method == http.MethodGet && r.URL.Path != "/settings/profile" && !isFetch(r) {
+				http.Redirect(w, r, "/settings/profile?"+signFlash(url.Values{"msg": {"Choose your own password to continue."}}).Encode()+"#password", http.StatusSeeOther)
 				return
 			}
 			next(w, r)

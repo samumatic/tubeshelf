@@ -1,6 +1,5 @@
 {{define "title"}}Branding · {{.Brand.Name}}{{end}}
-{{define "main"}}
-<p class="eyebrow">Administration</p>
+{{define "main"}}{{template "settings-start" .}}
 <h1 class="page-title">Branding</h1>
 <p class="lead muted">How {{.Brand.Name}} looks for everyone. Each person still picks light or dark mode for themselves.</p>
 <div class="stack">
@@ -58,4 +57,4 @@
   <form id="reset-logo" method="post" action="/admin/appearance/reset"><input type="hidden" name="kind" value="logo"></form>
   <form id="reset-background" method="post" action="/admin/appearance/reset"><input type="hidden" name="kind" value="background"></form>
 </div>
-{{end}}
+{{template "settings-end"}}{{end}}

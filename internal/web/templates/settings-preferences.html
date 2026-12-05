@@ -1,0 +1,11 @@
+{{define "title"}}Preferences · {{.Brand.Name}}{{end}}
+{{define "main"}}{{template "settings-start" .}}
+<h1 class="page-title">Preferences</h1>
+<form class="stack" method="post" action="/account/preferences" data-autosave data-live>
+  {{range .Groups}}<div class="panel rows">
+    <h2>{{.Title}}</h2>
+    {{range .Items}}{{template "pref-row" (prefRow . $.Set)}}{{end}}
+  </div>{{end}}
+  <p class="autosave-fallback"><button class="button primary">Save</button></p>
+</form>
+{{template "settings-end"}}{{end}}
