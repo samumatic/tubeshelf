@@ -378,12 +378,15 @@ func plural(n int, one, many string) string {
 func (s *Server) historyPage(w http.ResponseWriter, r *http.Request) {
 	u := s.user(r)
 	const pageSize = 60
-	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+	// The cursor is "<updated_at>_<video id>": videos marked in the same second (a v1 import) all get a page.
+	ts, afterID, _ := strings.Cut(r.URL.Query().Get("before"), "_")
+	before, _ := strconv.ParseInt(ts, 10, 64)
 	if before <= 0 {
-		before = 1 << 62
+		before, afterID = 1<<62, ""
 	}
 	vids, err := s.videos(`SELECT `+videoCols+` FROM watch_state h JOIN videos v ON v.id = h.video_id`+videoJoins+`
-		WHERE h.user_id = ? AND h.updated_at < ? ORDER BY h.updated_at DESC LIMIT ?`, u.ID, u.ID, u.ID, before, pageSize+1)
+		WHERE h.user_id = ? AND (h.updated_at, h.video_id) < (?, ?) ORDER BY h.updated_at DESC, h.video_id DESC LIMIT ?`,
+		u.ID, u.ID, u.ID, before, afterID, pageSize+1)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -391,7 +394,7 @@ func (s *Server) historyPage(w http.ResponseWriter, r *http.Request) {
 	next := ""
 	if len(vids) > pageSize {
 		vids = vids[:pageSize]
-		next = strconv.FormatInt(vids[pageSize-1].SeenAt, 10)
+		next = fmt.Sprintf("%d_%s", vids[pageSize-1].SeenAt, vids[pageSize-1].ID)
 	}
 	// Grouped by when it was watched, not when it was published; a later page continues the day it started in.
 	now := time.Now()

@@ -498,7 +498,7 @@ var flashKey = func() []byte { b := make([]byte, 32); rand.Read(b); return b }()
 
 func flashMAC(q url.Values) string {
 	m := hmac.New(sha256.New, flashKey)
-	for _, k := range []string{"msg", "err", "go", "golabel"} {
+	for _, k := range []string{"msg", "err", "go", "golabel", "failed", "failedn"} {
 		m.Write([]byte(q.Get(k) + "\x00"))
 	}
 	return hex.EncodeToString(m.Sum(nil)[:12])
