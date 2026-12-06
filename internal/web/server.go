@@ -152,6 +152,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	admin := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, s.requireUser(s.requireAdmin(h))) }
 	admin("GET /admin", s.adminStatusPage)
 	admin("GET /admin/users", s.adminUsersPage)
+	admin("GET /admin/users/{id}", s.adminUserPage)
 	admin("GET /settings/sign-in", s.adminSignInPage)
 	admin("GET /settings/fetching", s.fetchingPage)
 	admin("GET /settings/defaults", s.defaultsPage)
@@ -167,6 +168,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	admin("POST /admin/danger", s.instanceDanger)
 	admin("POST /admin/users", s.adminAddUser)
 	admin("POST /admin/users/{id}", s.adminUpdateUser)
+	admin("POST /admin/users/{id}/access", s.adminUserAccess)
 	admin("POST /admin/providers", s.adminSaveProvider)
 	admin("POST /admin/providers/{id}/delete", s.adminDeleteProvider)
 

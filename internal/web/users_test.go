@@ -2,10 +2,12 @@ package web
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // An admin adds someone without a password, hands over the invite link, and
@@ -154,5 +156,93 @@ func TestLocalPathStaysOnSite(t *testing.T) {
 		if got := localPath(p); got != p {
 			t.Errorf("localPath(%q) = %q, want it kept", p, got)
 		}
+	}
+}
+
+// Each person has their own page: switches post one field at a time, and an
+// admin cannot change their own access.
+func TestAdminUserPage(t *testing.T) {
+	a := newApp(t)
+	a.signUp()
+	a.post("/admin/users", url.Values{"email": {"pat@example.com"}, "name": {"Pat"}, "password": {"pat password"}})
+	id := a.userID("pat@example.com")
+	if _, body := a.get("/admin/users/" + id); !strings.Contains(body, "pat@example.com") || !strings.Contains(body, `action="/admin/users/`+id+`/access"`) {
+		t.Fatal("the user page does not show the user and their access switches")
+	}
+	if code, _ := a.get("/admin/users/nobody"); code != http.StatusNotFound {
+		t.Errorf("an unknown user id gives %d, want 404", code)
+	}
+	pat := a.as("pat@example.com", "pat password")
+	if code, _ := pat.get("/admin/users/" + id); code == http.StatusOK {
+		t.Error("someone who is not an admin can open a user page")
+	}
+	if code, _ := a.post("/admin/users/"+id+"/access", url.Values{"admin": {"1"}}); code != http.StatusNoContent {
+		t.Fatalf("access switch: status %d", code)
+	}
+	if a.count(`SELECT is_admin FROM users WHERE id = ?`, id) != 1 {
+		t.Error("the admin switch did not save")
+	}
+	a.post("/admin/users/"+id+"/access", url.Values{"active": {"0"}})
+	if a.count(`SELECT disabled FROM users WHERE id = ?`, id) != 1 || a.count(`SELECT count(*) FROM sessions WHERE user_id = ?`, id) != 0 {
+		t.Error("turning off sign-in does not pause the account and end its sessions")
+	}
+	// Without JavaScript the form sends both, each switch as a hidden 0 then a ticked 1.
+	a.post("/admin/users/"+id+"/access", url.Values{"admin": {"0"}, "active": {"0", "1"}})
+	if a.count(`SELECT is_admin + disabled FROM users WHERE id = ?`, id) != 0 {
+		t.Error("the access form without JavaScript does not save both switches")
+	}
+	me := a.userID("admin@example.com")
+	if code, _ := a.post("/admin/users/"+me+"/access", url.Values{"admin": {"0"}}); code != http.StatusBadRequest {
+		t.Errorf("changing your own access gives %d, want 400", code)
+	}
+	if a.count(`SELECT is_admin FROM users WHERE id = ?`, me) != 1 {
+		t.Fatal("an admin removed their own admin rights")
+	}
+	_, body := a.post("/admin/users/"+id, url.Values{"action": {"delete"}, "confirm": {"1"}}, "Referer", a.url+"/admin/users/"+id)
+	if !strings.Contains(body, "Deleted Pat") || a.count(`SELECT count(*) FROM users WHERE id = ?`, id) != 0 {
+		t.Error("deleting from the user page does not land on the users list")
+	}
+}
+
+// Status lists what needs the admin, or says that nothing does.
+func TestStatusNeedsAttention(t *testing.T) {
+	a := newApp(t)
+	a.signUp()
+	if _, body := a.get("/admin"); !strings.Contains(body, "Nothing needs you") {
+		t.Error("an instance with nothing to do does not say so")
+	}
+	a.post("/admin/users", url.Values{"email": {"sam@example.com"}, "name": {"Sam"}})
+	if _, body := a.get("/admin"); !strings.Contains(body, "Sam has not chosen a password") {
+		t.Error("an unused invite is not on Status")
+	}
+	a.db.Exec(`UPDATE users SET disabled = 1 WHERE email = 'sam@example.com'`)
+	if _, body := a.get("/admin"); !strings.Contains(body, "Sam is paused") {
+		t.Error("a paused account is not on Status")
+	}
+}
+
+// Someone who stays signed in for weeks still counts as active.
+func TestLastSeenFollowsUse(t *testing.T) {
+	a := newApp(t)
+	a.signUp()
+	month := time.Now().Add(-30 * 24 * time.Hour).Unix()
+	a.db.Exec(`UPDATE users SET last_login_at = ?, last_seen_at = ?`, month, month)
+	a.get("/")
+	if seen := a.count(`SELECT last_seen_at FROM users`); int64(seen) <= month {
+		t.Fatal("using the app with an old session does not update last seen")
+	}
+	if a.count(`SELECT last_login_at FROM users`) != int(month) {
+		t.Error("using the app changed the last sign-in time")
+	}
+	if _, body := a.get("/admin/users"); !strings.Contains(body, "1 active this week") {
+		t.Error("the users header does not count someone who used the app this week")
+	}
+}
+
+func TestUserListFilters(t *testing.T) {
+	a := newApp(t)
+	a.signUp()
+	if _, body := a.get("/admin/users"); !strings.Contains(body, `data-filter-text="`) {
+		t.Error("user rows have no filter text, so the filter box hides nothing")
 	}
 }

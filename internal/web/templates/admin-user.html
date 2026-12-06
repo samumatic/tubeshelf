@@ -1,0 +1,65 @@
+{{define "title"}}{{or .Target.Name .Target.Email}} · Users · {{.Brand.Name}}{{end}}
+{{define "main"}}{{$t := .Target}}{{$self := eq $t.ID .User.ID}}
+<a class="crumb" href="/admin/users">{{template "i-back-arrow"}}Users</a>
+<div class="page-head narrow user-head">
+  <span class="avatar" data-initial="{{initial (or $t.Name $t.Email)}}" aria-hidden="true"></span>
+  <div><h1 class="page-title">{{or $t.Name $t.Email}}{{if $self}} <span class="muted">(you)</span>{{end}}</h1>
+    <p>{{if $t.Name}}{{$t.Email}} · {{end}}joined {{ago $t.Created}}
+      <span class="tags">{{if $t.IsAdmin}}<span class="tag">admin</span>{{end}}{{if $t.Disabled}}<span class="tag warn">paused</span>{{end}}{{if $t.OIDC}}<span class="tag">SSO{{with $t.Provider}} · {{.}}{{end}}</span>{{end}}</span></p></div>
+</div>
+<div class="stack">
+  {{if .Added}}<div class="panel notice">
+    <p><strong>Tell {{or $t.Name $t.Email}} how to sign in:</strong> go to the address below and use <code>{{$t.Email}}</code> with the password you set.{{if $t.MustChange}} They will be asked to choose their own password first.{{end}}</p>
+    <div class="row copy-row"><input readonly value="{{.SignIn}}" aria-label="Sign-in address" data-copy-source><button type="button" class="button" data-copy>Copy address</button></div>
+  </div>{{end}}
+
+  <form class="panel rows" method="post" action="/admin/users/{{$t.ID}}">
+    <h2>Details</h2>
+    <label class="setting"><span class="setting-label">Name</span><input name="name" value="{{$t.Name}}" maxlength="80" autocomplete="off"></label>
+    <label class="setting"><span class="setting-label">Email</span><input type="email" name="email" value="{{$t.Email}}" required autocomplete="off"></label>
+    <div class="setting-actions"><input type="hidden" name="action" value="profile"><button class="button">Save</button></div>
+  </form>
+
+  {{if .NoPasswords}}<div class="panel rows"><h2>Password</h2>
+    <p class="setting"><span><span class="setting-label">Signs in through your login provider</span><small class="hint">Passwords are turned off under Settings, Sign-in.</small></span></p></div>
+  {{else}}<div class="panel rows" id="password">
+    <h2>Password</h2>
+    {{with .Invite}}<div class="setting invite-row"><span><span class="setting-label">Send them this link</span><small class="hint">They use it once to choose a password. It works for 7 days; this page makes a new one each time.</small></span>
+      <span class="row copy-row"><input readonly value="{{.}}" aria-label="Invite link" data-copy-source><button type="button" class="button" data-copy>Copy link</button></span></div>{{end}}
+    {{if and $t.HasPass $t.MustChange}}<p class="setting"><span><span class="setting-label">Temporary password</span><small class="hint">They choose their own at their next sign-in.</small></span></p>{{end}}
+    <form class="setting set-password" method="post" action="/admin/users/{{$t.ID}}"><input type="hidden" name="action" value="password">
+      <span><span class="setting-label">{{if $t.HasPass}}Set a new password{{else}}Or set one for them{{end}}</span><small class="hint">Signs them out everywhere.</small></span>
+      <span class="stack-sm"><input type="password" name="password" minlength="8" maxlength="72" required autocomplete="new-password" aria-label="New password">
+        <label class="check"><input type="checkbox" name="must_change" value="1" checked> Ask them to change it</label>
+        <button class="button">Set password</button></span></form>
+  </div>{{end}}
+
+  <form class="panel rows" method="post" action="/admin/users/{{$t.ID}}/access" {{if not $self}}data-autosave{{end}}>
+    <h2>Access</h2>
+    <label class="setting"><span><span class="setting-label">Admin</span><small class="hint">Can add users and change server settings.</small></span>
+      <input type="hidden" name="admin" value="0"><input type="checkbox" role="switch" name="admin" value="1" {{if $t.IsAdmin}}checked{{end}} {{if $self}}disabled{{end}}></label>
+    <label class="setting"><span><span class="setting-label">Can sign in</span><small class="hint">Turning it off signs them out and pauses the account; nothing is deleted.</small></span>
+      <input type="hidden" name="active" value="0"><input type="checkbox" role="switch" name="active" value="1" {{if not $t.Disabled}}checked{{end}} {{if $self}}disabled{{end}}></label>
+    {{if $self}}<p class="setting"><small class="hint">You cannot change your own access. Ask another admin.</small></p>
+    {{else}}<div class="setting-actions autosave-fallback"><button class="button">Save</button></div>{{end}}
+  </form>
+
+  <div class="panel">
+    <h2>Activity</h2>
+    <dl class="stats">
+      <div><dt>Channels</dt><dd>{{$t.Subs}}</dd></div>
+      <div><dt>Lists</dt><dd>{{$t.Lists}}</dd></div>
+      <div><dt>Last seen</dt><dd>{{if $t.LastSeen}}<time title="{{date $t.LastSeen}}">{{ago $t.LastSeen}}</time>{{else}}never{{end}}</dd></div>
+      <div><dt>Last sign-in</dt><dd>{{if $t.LastLogin}}<time title="{{date $t.LastLogin}}">{{ago $t.LastLogin}}</time>{{else}}never{{end}}</dd></div>
+    </dl>
+    <p class="muted">{{if eq $t.Source "register"}}Signed up on the sign-in page{{else if eq $t.Source "oidc"}}Created at their first sign-in through {{or $t.Provider "a login provider"}}{{else if eq $t.Source "setup"}}Created when {{.Brand.Name}} was set up{{else}}Added by an admin{{end}} {{ago $t.Created}}.</p>
+  </div>
+
+  {{if $self}}<p class="muted">To delete your own account, go to <a href="/settings/profile">Settings, Profile &amp; password</a>.</p>
+  {{else}}<div class="panel danger-zone">
+    <form class="danger-row" method="post" action="/admin/users/{{$t.ID}}"><input type="hidden" name="action" value="delete">
+      <div><strong>Delete user</strong><br><small class="muted">Removes the account and all of its subscriptions, lists and history.</small></div>
+      <label class="check confirm-fallback"><input type="checkbox" name="confirm" value="1" required> I am sure</label><button class="button danger" data-confirm="Delete {{or $t.Name $t.Email}}?" data-confirm-detail="Removes the account and all of its subscriptions, lists and history. This cannot be undone." data-confirm-button="Delete user">Delete user</button></form>
+  </div>{{end}}
+</div>
+{{end}}
