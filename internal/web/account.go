@@ -622,7 +622,7 @@ func (s *Server) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		}
 	case "delete":
 		if id == me.ID {
-			fail(w, r, page, errors.New("delete your own account under Settings, Profile & password"))
+			fail(w, r, page, errors.New("delete your own account from Settings, Profile & password"))
 			return
 		}
 		if r.FormValue("confirm") != "1" {
