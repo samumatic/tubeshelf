@@ -368,8 +368,25 @@ type AdminUser struct {
 	ID, Email, Name, Source, Provider string
 	IsAdmin, OIDC, Disabled, HasPass  bool
 	MustChange                        bool
-	LastLogin, Created                int64
-	Subs                              int
+	LastLogin, LastSeen, Created      int64
+	Subs, Lists                       int
+}
+
+// Invited: added without a password and still to choose one through the invite link.
+func (u AdminUser) Invited() bool { return !u.HasPass && !u.OIDC }
+
+const adminUserCols = `u.id, u.email, u.name, u.is_admin, u.oidc_subject IS NOT NULL, coalesce((SELECT p.name FROM oidc_providers p WHERE p.issuer = u.oidc_issuer LIMIT 1), ''),
+	u.disabled, u.password_hash IS NOT NULL, u.must_change_password, u.source, coalesce(u.last_login_at, 0), ` + seenSQL + `, u.created_at,
+	(SELECT count(*) FROM subscriptions s WHERE s.user_id = u.id), (SELECT count(*) FROM lists l WHERE l.user_id = u.id)`
+
+// seenSQL is when someone last used the app; accounts from before last_seen_at only have a sign-in time.
+const seenSQL = `max(coalesce(u.last_seen_at, 0), coalesce(u.last_login_at, 0))`
+
+func scanAdminUser(row interface{ Scan(...any) error }) (AdminUser, error) {
+	var u AdminUser
+	err := row.Scan(&u.ID, &u.Email, &u.Name, &u.IsAdmin, &u.OIDC, &u.Provider, &u.Disabled, &u.HasPass, &u.MustChange,
+		&u.Source, &u.LastLogin, &u.LastSeen, &u.Created, &u.Subs, &u.Lists)
+	return u, err
 }
 
 func (s *Server) adminUsersPage(w http.ResponseWriter, r *http.Request) {
@@ -377,42 +394,40 @@ func (s *Server) adminUsersPage(w http.ResponseWriter, r *http.Request) {
 	order := map[string]string{
 		"name":   "lower(coalesce(nullif(u.name, ''), u.email))",
 		"joined": "u.created_at DESC",
-		"login":  "coalesce(u.last_login_at, 0) DESC",
+		"login":  seenSQL + " DESC",
 	}
 	sort := r.URL.Query().Get("sort")
 	if order[sort] == "" {
 		sort = "name"
 	}
-	rows, err := s.DB.Query(`SELECT u.id, u.email, u.name, u.is_admin, u.oidc_subject IS NOT NULL, coalesce((SELECT p.name FROM oidc_providers p WHERE p.issuer = u.oidc_issuer LIMIT 1), ''),
-		u.disabled, u.password_hash IS NOT NULL, u.must_change_password, u.source, coalesce(u.last_login_at, 0), u.created_at,
-		(SELECT count(*) FROM subscriptions s WHERE s.user_id = u.id)
-		FROM users u ORDER BY ` + order[sort])
+	rows, err := s.DB.Query(`SELECT ` + adminUserCols + ` FROM users u ORDER BY ` + order[sort])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var u AdminUser
-		if rows.Scan(&u.ID, &u.Email, &u.Name, &u.IsAdmin, &u.OIDC, &u.Provider, &u.Disabled, &u.HasPass, &u.MustChange,
-			&u.Source, &u.LastLogin, &u.Created, &u.Subs) == nil {
+		if u, err := scanAdminUser(rows); err == nil {
 			users = append(users, u)
 		}
 	}
-	data := M{"Users": users, "Sort": sort, "Add": r.URL.Query().Get("add") == "1", "Typed": r.URL.Query().Get("typed"),
-		"SignIn": baseURL(r) + "/login", "NoPasswords": db.Setting(s.DB, "oidc_only") == "1"}
-	// Right after adding someone: what to hand them.
-	if id := r.URL.Query().Get("invite"); id != "" {
-		if t, err := auth.UserByID(s.DB, id); err == nil && !t.HasPass {
-			data["Invite"] = M{"Who": cmp.Or(t.Name, t.Email), "Link": s.inviteLink(r, id)}
-		}
+	s.render(w, r, "admin-users", M{"Users": users, "Sort": sort, "Add": r.URL.Query().Get("add") == "1", "Typed": r.URL.Query().Get("typed"),
+		"NoPasswords": db.Setting(s.DB, "oidc_only") == "1", "Health": s.health()})
+}
+
+// adminUserPage shows one person: details, password or invite link, access, activity.
+func (s *Server) adminUserPage(w http.ResponseWriter, r *http.Request) {
+	t, err := scanAdminUser(s.DB.QueryRow(`SELECT `+adminUserCols+` FROM users u WHERE u.id = ?`, r.PathValue("id")))
+	if err != nil {
+		s.notFound(w, r)
+		return
 	}
-	if id := r.URL.Query().Get("added"); id != "" {
-		if t, err := auth.UserByID(s.DB, id); err == nil {
-			data["Added"] = t
-		}
+	noPasswords := db.Setting(s.DB, "oidc_only") == "1"
+	data := M{"Target": t, "NoPasswords": noPasswords, "Added": r.URL.Query().Get("added") == "1", "SignIn": baseURL(r) + "/login"}
+	if t.Invited() && !noPasswords {
+		data["Invite"] = s.inviteLink(r, t.ID)
 	}
-	s.render(w, r, "admin-users", data)
+	s.render(w, r, "admin-user", data)
 }
 
 func (s *Server) instance() map[string]string {
@@ -485,16 +500,15 @@ func (s *Server) adminAddUser(w http.ResponseWriter, r *http.Request) {
 		failKeep(w, r, "/admin/users?add=1", err, email)
 		return
 	}
-	who := cmp.Or(u.Name, u.Email)
-	if pw == "" {
-		// No password: the person gets a link to choose one.
-		http.Redirect(w, r, "/admin/users?"+signFlash(url.Values{"msg": {"Added " + who + "."}, "invite": {u.ID}}).Encode(), http.StatusSeeOther)
-		return
-	}
-	if r.FormValue("must_change") == "1" {
+	if pw != "" && r.FormValue("must_change") == "1" {
 		s.DB.Exec(`UPDATE users SET must_change_password = 1 WHERE id = ?`, u.ID)
 	}
-	http.Redirect(w, r, "/admin/users?"+signFlash(url.Values{"msg": {"Added " + who + "."}, "added": {u.ID}}).Encode(), http.StatusSeeOther)
+	// Their page shows what to hand them: the invite link, or where to sign in.
+	q := url.Values{"msg": {"Added " + cmp.Or(u.Name, u.Email) + "."}}
+	if pw != "" {
+		q.Set("added", "1")
+	}
+	http.Redirect(w, r, "/admin/users/"+u.ID+"?"+signFlash(q).Encode(), http.StatusSeeOther)
 }
 
 // inviteTTL is how long a link to choose a password works.
@@ -557,66 +571,111 @@ func (s *Server) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	who := cmp.Or(target.Name, target.Email)
+	page := "/admin/users/" + id
 	switch r.FormValue("action") {
 	case "admin":
 		if id == me.ID {
-			fail(w, r, "/admin/users", errors.New("you cannot change your own admin rights; ask another admin"))
+			fail(w, r, page, errors.New("you cannot change your own admin rights; ask another admin"))
 			return
 		}
 		on := r.FormValue("on") == "1"
 		s.DB.Exec(`UPDATE users SET is_admin = ? WHERE id = ?`, on, id)
 		if on {
-			ok(w, r, "/admin/users", who+" is now an admin.")
+			ok(w, r, page, who+" is now an admin.")
 		} else {
-			ok(w, r, "/admin/users", who+" is no longer an admin.")
+			ok(w, r, page, who+" is no longer an admin.")
 		}
 	case "password":
 		if err := auth.SetPassword(s.DB, id, r.FormValue("password")); err != nil {
-			fail(w, r, "/admin/users", err)
+			fail(w, r, page, err)
 			return
 		}
 		s.DB.Exec(`UPDATE users SET must_change_password = ? WHERE id = ?`, r.FormValue("must_change") == "1", id)
-		http.Redirect(w, r, "/admin/users?"+signFlash(url.Values{"msg": {"New password set for " + who + ". They were signed out everywhere."}, "added": {id}}).Encode(), http.StatusSeeOther)
+		http.Redirect(w, r, page+"?"+signFlash(url.Values{"msg": {"New password set for " + who + ". They were signed out everywhere."}, "added": {"1"}}).Encode(), http.StatusSeeOther)
 	case "invite":
-		http.Redirect(w, r, "/admin/users?"+url.Values{"invite": {id}}.Encode(), http.StatusSeeOther)
+		// The invite link now lives on the user's page; kept for old forms and bookmarks.
+		http.Redirect(w, r, page, http.StatusSeeOther)
 	case "profile":
 		name, email := strings.TrimSpace(r.FormValue("name")), strings.TrimSpace(r.FormValue("email"))
 		if len(name) > 80 || !strings.Contains(email, "@") {
-			fail(w, r, "/admin/users", errors.New("enter a valid email address and a name of at most 80 characters"))
+			fail(w, r, page, errors.New("enter a valid email address and a name of at most 80 characters"))
 			return
 		}
 		if _, err := s.DB.Exec(`UPDATE users SET name = ?, email = ? WHERE id = ?`, name, email, id); err != nil {
-			fail(w, r, "/admin/users", auth.ErrEmailTaken)
+			fail(w, r, page, auth.ErrEmailTaken)
 			return
 		}
-		ok(w, r, "/admin/users", "Saved "+cmp.Or(name, email)+".")
+		ok(w, r, page, "Saved "+cmp.Or(name, email)+".")
 	case "pause", "resume":
 		if id == me.ID {
-			fail(w, r, "/admin/users", errors.New("you cannot pause your own account"))
+			fail(w, r, page, errors.New("you cannot pause your own account"))
 			return
 		}
 		pause := r.FormValue("action") == "pause"
 		s.DB.Exec(`UPDATE users SET disabled = ? WHERE id = ?`, pause, id)
 		if pause {
 			s.DB.Exec(`DELETE FROM sessions WHERE user_id = ?`, id)
-			ok(w, r, "/admin/users", who+" is paused: they cannot sign in until you turn the account back on.")
+			ok(w, r, page, who+" is paused: they cannot sign in until you turn the account back on.")
 		} else {
-			ok(w, r, "/admin/users", who+" can sign in again.")
+			ok(w, r, page, who+" can sign in again.")
 		}
 	case "delete":
 		if id == me.ID {
-			fail(w, r, "/admin/users", errors.New("delete your own account from My account"))
+			fail(w, r, page, errors.New("delete your own account under Settings, Profile & password"))
 			return
 		}
 		if r.FormValue("confirm") != "1" {
-			fail(w, r, "/admin/users", errors.New("tick the box to confirm first"))
+			fail(w, r, page, errors.New("tick the box to confirm first"))
 			return
 		}
 		s.DB.Exec(`DELETE FROM users WHERE id = ?`, id)
-		ok(w, r, "/admin/users", "Deleted "+who+" and their data.")
+		// Not back to the referring page: that was theirs.
+		http.Redirect(w, r, "/admin/users?"+signFlash(url.Values{"msg": {"Deleted " + who + " and their data."}}).Encode(), http.StatusSeeOther)
 	default:
 		http.Error(w, "unknown action", http.StatusBadRequest)
 	}
+}
+
+// adminUserAccess sets admin rights and whether someone can sign in. The switches
+// on a user's page post one field at a time; without JavaScript both come at once.
+func (s *Server) adminUserAccess(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	page := "/admin/users/" + id
+	target, err := auth.UserByID(s.DB, id)
+	if err != nil {
+		fail(w, r, "/admin/users", errors.New("that user no longer exists"))
+		return
+	}
+	if id == s.user(r).ID {
+		if isFetch(r) {
+			http.Error(w, "you cannot change your own access", http.StatusBadRequest)
+			return
+		}
+		fail(w, r, page, errors.New("you cannot change your own access; ask another admin"))
+		return
+	}
+	r.ParseForm()
+	last := func(k string) (string, bool) {
+		v := r.PostForm[k]
+		if len(v) == 0 {
+			return "", false
+		}
+		return v[len(v)-1], true // a hidden "0" comes before a ticked box's "1"
+	}
+	if v, ok := last("admin"); ok {
+		s.DB.Exec(`UPDATE users SET is_admin = ? WHERE id = ?`, v == "1", id)
+	}
+	if v, ok := last("active"); ok {
+		s.DB.Exec(`UPDATE users SET disabled = ? WHERE id = ?`, v != "1", id)
+		if v != "1" {
+			s.DB.Exec(`DELETE FROM sessions WHERE user_id = ?`, id)
+		}
+	}
+	if isFetch(r) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	ok(w, r, page, "Saved "+cmp.Or(target.Name, target.Email)+".")
 }
 
 func (s *Server) adminSaveProvider(w http.ResponseWriter, r *http.Request) {

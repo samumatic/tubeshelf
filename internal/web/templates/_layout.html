@@ -34,7 +34,7 @@
       <a class="nav-item" data-tip="Import &amp; export" href="/channels/import" {{if eq .Page "import"}}aria-current="page"{{end}}>{{template "i-import"}}Import &amp; export</a>
       {{if .User.IsAdmin}}<h2 class="nav-heading">Administration</h2>
       <a class="nav-item" data-tip="Status" href="/admin" {{if eq .Page "admin"}}aria-current="page"{{end}}>{{template "i-pulse"}}Status{{if .AdminAlert}}<span class="nav-dot" title="{{.AdminAlert}} channels keep failing"><span class="sr">, {{.AdminAlert}} channels keep failing</span></span>{{end}}</a>
-      <a class="nav-item" data-tip="Users" href="/admin/users" {{if eq .Page "admin-users"}}aria-current="page"{{end}}>{{template "i-users"}}Users</a>{{end}}
+      <a class="nav-item" data-tip="Users" href="/admin/users" {{if eq .Page "admin-users" "admin-user"}}aria-current="page"{{end}}>{{template "i-users"}}Users</a>{{end}}
       <a class="nav-item nav-end" data-tip="Settings" href="/settings/preferences" {{if hasPrefix .Page "settings"}}aria-current="page"{{end}}>{{template "i-settings"}}Settings</a>
     </nav>
     <div class="sidebar-foot">
@@ -66,7 +66,7 @@
     <a href="/" {{if eq .Page "feed"}}aria-current="page"{{end}}>{{template "i-feed"}}Feed</a>
     <a href="/later" {{if eq .Page "later"}}aria-current="page"{{end}}>{{template "i-clock"}}Later</a>
     <a href="/history" {{if eq .Page "history"}}aria-current="page"{{end}}>{{template "i-history"}}History</a>
-    <a href="/library" {{if or (eq .Page "library" "channels" "lists" "import" "admin" "admin-users") (hasPrefix .Page "settings")}}aria-current="page"{{end}}>{{template "i-library"}}Library</a>
+    <a href="/library" {{if or (eq .Page "library" "channels" "lists" "import" "admin" "admin-users" "admin-user") (hasPrefix .Page "settings")}}aria-current="page"{{end}}>{{template "i-library"}}Library</a>
   </nav>
   <button type="button" class="phone-search" data-palette aria-label="Search and jump">{{template "i-search"}}</button>
   <div class="popmenu account-menu" id="account-menu" popover role="menu" aria-label="Account">

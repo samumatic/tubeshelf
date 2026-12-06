@@ -169,8 +169,17 @@ func NewSession(d *sql.DB, userID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	d.Exec(`UPDATE users SET last_login_at = ? WHERE id = ?`, now.Unix(), userID)
+	d.Exec(`UPDATE users SET last_login_at = ?, last_seen_at = ? WHERE id = ?`, now.Unix(), now.Unix(), userID)
 	return tok, nil
+}
+
+// seenEvery is how often using the app updates last_seen_at; finer is not worth a write per request.
+const seenEvery = time.Hour
+
+func touchSeen(d *sql.DB, userID string, seen int64, now time.Time) {
+	if now.Unix()-seen >= int64(seenEvery.Seconds()) {
+		d.Exec(`UPDATE users SET last_seen_at = ? WHERE id = ?`, now.Unix(), userID)
+	}
 }
 
 // SessionUser returns the user of a session token. renew reports that the
@@ -181,14 +190,15 @@ func SessionUser(d *sql.DB, tok string) (u *User, renew bool, err error) {
 	}
 	h := hashToken(tok)
 	now := time.Now()
-	var exp int64
+	var exp, seen int64
 	u = &User{}
-	err = d.QueryRow(`SELECT u.id, u.email, u.name, u.is_admin, u.password_hash IS NOT NULL, u.must_change_password, s.expires_at
+	err = d.QueryRow(`SELECT u.id, u.email, u.name, u.is_admin, u.password_hash IS NOT NULL, u.must_change_password, s.expires_at, coalesce(u.last_seen_at, 0)
 		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled = 0`,
-		h, now.Unix()).Scan(&u.ID, &u.Email, &u.Name, &u.IsAdmin, &u.HasPass, &u.MustChange, &exp)
+		h, now.Unix()).Scan(&u.ID, &u.Email, &u.Name, &u.IsAdmin, &u.HasPass, &u.MustChange, &exp, &seen)
 	if err != nil {
 		return nil, false, err
 	}
+	touchSeen(d, u.ID, seen, now)
 	if time.Unix(exp, 0).Sub(now) < SessionTTL/2 {
 		d.Exec(`UPDATE sessions SET expires_at = ? WHERE token_hash = ?`, now.Add(SessionTTL).Unix(), h)
 		renew = true
@@ -214,12 +224,17 @@ func APIKeyUser(d *sql.DB, key string) (*User, error) {
 		return nil, sql.ErrNoRows
 	}
 	h := hashToken(key)
-	u, err := scanUser(d.QueryRow(`SELECT u.id, u.email, u.name, u.is_admin, u.password_hash IS NOT NULL, u.must_change_password
-		FROM api_keys k JOIN users u ON u.id = k.user_id WHERE k.key_hash = ? AND u.disabled = 0`, h))
+	u := &User{}
+	var seen int64
+	err := d.QueryRow(`SELECT u.id, u.email, u.name, u.is_admin, u.password_hash IS NOT NULL, u.must_change_password, coalesce(u.last_seen_at, 0)
+		FROM api_keys k JOIN users u ON u.id = k.user_id WHERE k.key_hash = ? AND u.disabled = 0`, h).
+		Scan(&u.ID, &u.Email, &u.Name, &u.IsAdmin, &u.HasPass, &u.MustChange, &seen)
 	if err != nil {
 		return nil, err
 	}
-	d.Exec(`UPDATE api_keys SET last_used_at = ? WHERE key_hash = ?`, time.Now().Unix(), h)
+	now := time.Now()
+	d.Exec(`UPDATE api_keys SET last_used_at = ? WHERE key_hash = ?`, now.Unix(), h)
+	touchSeen(d, u.ID, seen, now)
 	return u, nil
 }
 

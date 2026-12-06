@@ -22,13 +22,21 @@ type FailingChannel struct {
 	LastOK             int64
 }
 
-func (s *Server) adminStatusPage(w http.ResponseWriter, r *http.Request) {
+// health counts what Status and the Users header show.
+func (s *Server) health() Health {
 	var h Health
 	s.DB.QueryRow(`SELECT count(*), coalesce(sum(fail_count > 0), 0), coalesce(max(last_success_at), 0) FROM channels`).
 		Scan(&h.Channels, &h.Failing, &h.LastFetch)
 	s.DB.QueryRow(`SELECT count(*), coalesce(sum(enrich_after > 0), 0) FROM videos`).Scan(&h.Videos, &h.Pending)
-	s.DB.QueryRow(`SELECT count(*), coalesce(sum(last_login_at > ?), 0), coalesce(sum(is_admin), 0) FROM users`,
+	s.DB.QueryRow(`SELECT count(*), coalesce(sum(`+seenSQL+` > ?), 0), coalesce(sum(is_admin AND NOT disabled), 0) FROM users u`,
 		time.Now().Add(-7*24*time.Hour).Unix()).Scan(&h.Users, &h.ActiveUsers, &h.Admins)
+	return h
+}
+
+// attentionLimit caps the people listed in Needs attention; the rest are on Users.
+const attentionLimit = 20
+
+func (s *Server) adminStatusPage(w http.ResponseWriter, r *http.Request) {
 	var failing []FailingChannel
 	rows, err := s.DB.Query(`SELECT c.id, c.title, c.last_error, c.fail_count, coalesce(c.last_success_at, 0),
 		(SELECT count(*) FROM subscriptions s WHERE s.channel_id = c.id)
@@ -42,7 +50,23 @@ func (s *Server) adminStatusPage(w http.ResponseWriter, r *http.Request) {
 		}
 		rows.Close()
 	}
-	s.render(w, r, "admin", M{"Health": h, "Failing": failing, "Checklist": s.firstRunChecklist(r), "Instance": s.instance()})
+	// People who cannot use the app yet, or not on their own terms: paused, still to pick a password.
+	invited := `u.password_hash IS NULL AND u.oidc_subject IS NULL`
+	if db.Setting(s.DB, "oidc_only") == "1" {
+		invited = "0" // they sign in through the provider; no link to hand over
+	}
+	var people []AdminUser
+	rows, err = s.DB.Query(`SELECT `+adminUserCols+` FROM users u WHERE u.disabled OR u.must_change_password OR (`+invited+`)
+		ORDER BY u.disabled, u.created_at DESC LIMIT ?`, attentionLimit)
+	if err == nil {
+		for rows.Next() {
+			if u, err := scanAdminUser(rows); err == nil {
+				people = append(people, u)
+			}
+		}
+		rows.Close()
+	}
+	s.render(w, r, "admin", M{"Health": s.health(), "Failing": failing, "People": people, "Checklist": s.firstRunChecklist(r), "Instance": s.instance()})
 }
 
 type checkItem struct {
