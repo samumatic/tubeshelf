@@ -101,10 +101,15 @@ func (s *Server) listsPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) importPage(w http.ResponseWriter, r *http.Request) {
 	var failed []string
-	if f := r.URL.Query().Get("failed"); f != "" {
-		failed = strings.Split(f, "\n")
+	// Only a list this server wrote: a crafted link cannot put names on the page.
+	if q := r.URL.Query(); q.Get("failed") != "" && q.Get("msg") != "" && flashValid(q) {
+		failed = strings.Split(q.Get("failed"), "\n")
 	}
-	s.render(w, r, "import", M{"Failed": failed, "FailedN": r.URL.Query().Get("failedn")})
+	data := M{"Failed": failed}
+	if failed != nil {
+		data["FailedN"] = r.URL.Query().Get("failedn")
+	}
+	s.render(w, r, "import", data)
 }
 
 // libraryPage is the phone's way into the Library and Administration pages,
@@ -488,7 +493,9 @@ func (s *Server) importOPML(w http.ResponseWriter, r *http.Request) {
 		}
 		id, seen := listIDs[it.List]
 		if !seen {
-			s.DB.Exec(`INSERT INTO lists (user_id, name) VALUES (?, ?) ON CONFLICT DO NOTHING`, u.ID, it.List)
+			// After the lists the user already has, as Create list does.
+			s.DB.Exec(`INSERT INTO lists (user_id, name, position) VALUES (?, ?,
+				(SELECT coalesce(max(position), 0) + 1 FROM lists WHERE user_id = ?)) ON CONFLICT DO NOTHING`, u.ID, it.List, u.ID)
 			s.DB.QueryRow(`SELECT id FROM lists WHERE user_id = ? AND name = ?`, u.ID, it.List).Scan(&id)
 			listIDs[it.List] = id
 		}

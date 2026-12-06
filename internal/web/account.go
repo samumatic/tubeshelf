@@ -351,7 +351,8 @@ func (s *Server) danger(w http.ResponseWriter, r *http.Request) {
 		ok(w, r, "/settings/profile", "All subscriptions and lists deleted")
 	case "account":
 		var admins int
-		s.DB.QueryRow(`SELECT count(*) FROM users WHERE is_admin = 1 AND id != ?`, u.ID).Scan(&admins)
+		// A paused admin cannot sign in, so it does not count.
+		s.DB.QueryRow(`SELECT count(*) FROM users WHERE is_admin = 1 AND disabled = 0 AND id != ?`, u.ID).Scan(&admins)
 		if u.IsAdmin && admins == 0 {
 			fail(w, r, "/settings/profile", errors.New("you are the only admin; make someone else admin first"))
 			return
