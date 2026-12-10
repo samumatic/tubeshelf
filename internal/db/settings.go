@@ -32,7 +32,8 @@ var UserDefaults = map[string]string{
 	"hide_watched":     "0",
 	"hide_members":     "0",
 	"hide_live":        "0",
-	"group_days":       "1", // day headings in the feed
+	"group_days":       "1",      // day headings in the feed
+	"channel_tab":      "videos", // videos | shorts | live: the tab channel pages open on
 	"sponsorblock":     "1",
 	"watched_percent":  "90",
 	"open_on_youtube":  "0",

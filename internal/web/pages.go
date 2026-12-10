@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -178,22 +179,10 @@ func (s *Server) lists(userID string) []List {
 	return out
 }
 
-// feedVideos returns one page of the user's feed plus the cursor of the next page.
-func (s *Server) feedVideos(userID string, set map[string]string, q map[string]string, limit int) ([]Video, string, error) {
-	where := []string{"1=1"}
-	args := []any{userID, userID, userID}
-	if set["hide_shorts"] == "1" {
-		where = append(where, "v.kind != 'short'")
-	}
-	if set["hide_live"] == "1" {
-		where = append(where, "v.kind NOT IN ('live', 'upcoming')")
-	}
-	if set["hide_members"] == "1" {
-		where = append(where, "v.members_only = 0")
-	}
-	if set["hide_watched"] == "1" {
-		where = append(where, "coalesce(ws.watched, 0) = 0")
-	}
+// feedScope is what a feed page is about, before the viewer's filters: a
+// search, a channel or a list. The where clauses go with videoCols/videoJoins.
+func feedScope(userID string, q map[string]string) ([]string, []any) {
+	where, args := []string{"1=1"}, []any{}
 	if v := q["q"]; v != "" {
 		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v) + "%"
 		where = append(where, `(v.title LIKE ? ESCAPE '\' OR c.title LIKE ? ESCAPE '\')`)
@@ -202,11 +191,56 @@ func (s *Server) feedVideos(userID string, set map[string]string, q map[string]s
 	if v := q["channel"]; v != "" {
 		where = append(where, "v.channel_id = ?")
 		args = append(args, v)
-	}
-	if v := q["list"]; v != "" {
+	} else if v := q["list"]; v != "" {
 		where = append(where, "v.channel_id IN (SELECT lc.channel_id FROM list_channels lc JOIN lists l ON l.id = lc.list_id WHERE l.id = ? AND l.user_id = ?)")
 		args = append(args, v, userID)
 	}
+	return where, args
+}
+
+// Channel pages split a channel's videos into tabs instead of hiding kinds.
+var channelTabKinds = map[string]string{
+	"videos": "v.kind NOT IN ('short', 'live', 'upcoming')",
+	"shorts": "v.kind = 'short'",
+	"live":   "v.kind IN ('live', 'upcoming')",
+}
+
+// channelTab is the tab a channel page shows: the saved choice, Videos if unknown.
+func channelTab(set map[string]string) string {
+	if _, ok := channelTabKinds[set["channel_tab"]]; ok {
+		return set["channel_tab"]
+	}
+	return "videos"
+}
+
+// kindFilters are the viewer's "show in the feed" choices. On a channel page the
+// tab picks the kind, so only members-only and watched still apply.
+func kindFilters(set map[string]string, q map[string]string) []string {
+	var where []string
+	if q["channel"] != "" {
+		where = append(where, channelTabKinds[channelTab(set)])
+	} else {
+		if set["hide_shorts"] == "1" {
+			where = append(where, "v.kind != 'short'")
+		}
+		if set["hide_live"] == "1" {
+			where = append(where, "v.kind NOT IN ('live', 'upcoming')")
+		}
+	}
+	if set["hide_members"] == "1" {
+		where = append(where, "v.members_only = 0")
+	}
+	if set["hide_watched"] == "1" {
+		where = append(where, "coalesce(ws.watched, 0) = 0")
+	}
+	return where
+}
+
+// feedVideos returns one page of the user's feed plus the cursor of the next page.
+func (s *Server) feedVideos(userID string, set map[string]string, q map[string]string, limit int) ([]Video, string, error) {
+	where, scopeArgs := feedScope(userID, q)
+	where = append(where, kindFilters(set, q)...)
+	args := append([]any{userID, userID, userID}, scopeArgs...)
 	cmp, order := "<", "DESC"
 	if set["sort"] == "oldest" {
 		cmp, order = ">", "ASC"
@@ -232,6 +266,69 @@ func (s *Server) feedVideos(userID string, set map[string]string, q map[string]s
 	return vids, next, nil
 }
 
+// feedKind is one "show in the feed" choice in the View menu, with how many
+// videos of that kind the page holds before the viewer's filters.
+type feedKind struct {
+	Key, Label, Hidden string // Hidden is the wording in the "… hidden" note
+	N                  int
+	Shown              bool
+}
+
+// feedKinds counts each kind within what the page is about (and, on a channel,
+// within its tab), so the View menu and the hidden note give the page's own numbers.
+func (s *Server) feedKinds(userID string, set map[string]string, q map[string]string) []feedKind {
+	where, scopeArgs := feedScope(userID, q)
+	if q["channel"] != "" {
+		where = append(where, channelTabKinds[channelTab(set)])
+	}
+	var shorts, live, members, watched int
+	s.DB.QueryRow(`SELECT coalesce(sum(v.kind = 'short'), 0), coalesce(sum(v.kind IN ('live', 'upcoming')), 0),
+		coalesce(sum(v.members_only = 1), 0), coalesce(sum(coalesce(ws.watched, 0) = 1), 0) FROM videos v
+		JOIN subscriptions sub ON sub.channel_id = v.channel_id AND sub.user_id = ?
+		LEFT JOIN channels c ON c.id = v.channel_id
+		LEFT JOIN watch_state ws ON ws.user_id = ? AND ws.video_id = v.id
+		WHERE `+strings.Join(where, " AND "), append([]any{userID, userID}, scopeArgs...)...).Scan(&shorts, &live, &members, &watched)
+	kinds := []feedKind{
+		{Key: "hide_shorts", Label: "Shorts", Hidden: "Shorts", N: shorts},
+		{Key: "hide_live", Label: "Live and premieres", Hidden: "live", N: live},
+		{Key: "hide_members", Label: "Members-only", Hidden: "members-only", N: members},
+		{Key: "hide_watched", Label: "Watched", Hidden: "watched", N: watched},
+	}
+	if q["channel"] != "" {
+		kinds = kinds[2:] // the tabs choose Shorts and live
+	}
+	for i := range kinds {
+		kinds[i].Shown = set[kinds[i].Key] != "1"
+	}
+	return kinds
+}
+
+// hiddenNote says what the filters hide on this page, e.g. "150 Shorts and 12 watched hidden",
+// and which settings its Show button turns back on. Kinds with nothing to hide are left out.
+func hiddenNote(kinds []feedKind) (string, []string) {
+	var parts, keys []string
+	for _, k := range kinds {
+		if !k.Shown && k.N > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", k.N, k.Hidden))
+			keys = append(keys, k.Key)
+		}
+	}
+	switch len(parts) {
+	case 0:
+		return "", nil
+	case 1:
+		return parts[0] + " hidden", keys
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1] + " hidden", keys
+}
+
+// channelTabCount is one of a channel page's tabs.
+type channelTabCount struct {
+	Key, Label string
+	N          int
+	On         bool
+}
+
 func (s *Server) feedPage(w http.ResponseWriter, r *http.Request) {
 	u := s.user(r)
 	set := db.UserSettings(s.DB, u.ID)
@@ -239,14 +336,23 @@ func (s *Server) feedPage(w http.ResponseWriter, r *http.Request) {
 	for _, k := range []string{"q", "channel", "list", "before"} {
 		q[k] = strings.TrimSpace(r.URL.Query().Get(k))
 	}
+	if q["channel"] != "" {
+		q["list"] = "" // a channel page shows that channel, whatever list it came from
+	}
+	first := q["before"] == "" && r.URL.Query().Get("fragment") != "1"
+	data := M{"Set": set, "Search": q["q"], "Q": r.URL.Query(), "Lists": s.lists(u.ID), "ListID": q["list"],
+		"ChannelID": q["channel"], "Subs": -1, "Retention": db.Setting(s.DB, "retention_days")}
+	if q["channel"] != "" {
+		s.channelHead(u.ID, q["channel"], set, data)
+	}
 	vids, next, err := s.feedVideos(u.ID, set, q, pageSize)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	groups := []DayGroup{{Videos: vids}} // one continuous grid
-	// A channel posts about once a day; day headings would leave one video per row.
-	if set["group_days"] == "1" && q["channel"] == "" {
+	// A channel posts about once a day, and search results are few: day headings would leave one video per row.
+	if set["group_days"] == "1" && q["channel"] == "" && q["q"] == "" {
 		labelOf := feedLabeler(vids, time.Now())
 		prev := ""
 		if ts, _, found := strings.Cut(q["before"], "_"); found {
@@ -259,43 +365,16 @@ func (s *Server) feedPage(w http.ResponseWriter, r *http.Request) {
 			groups = []DayGroup{{Videos: vids}}
 		}
 	}
-	data := M{"Videos": vids, "Groups": groups, "Next": next, "Q": r.URL.Query(), "Set": set, "Search": q["q"],
-		"Lists": s.lists(u.ID), "ListID": q["list"], "ChannelID": q["channel"], "Subs": -1, "HiddenShorts": "",
-		"Ctx": watchContext(q), "Retention": db.Setting(s.DB, "retention_days")}
-	// Videos started and not finished come first, on the plain feed only.
-	if q["before"] == "" && q["q"] == "" && q["channel"] == "" && q["list"] == "" && r.URL.Query().Get("fragment") != "1" {
-		data["Continue"] = s.continueWatching(u.ID)
-	}
-	// Shorts are hidden by default; say how many, so they are not simply missing.
-	if set["hide_shorts"] == "1" && q["before"] == "" {
-		var n int
-		s.DB.QueryRow(`SELECT count(*) FROM videos v JOIN subscriptions sub ON sub.channel_id = v.channel_id AND sub.user_id = ?
-			WHERE v.kind = 'short'`, u.ID).Scan(&n)
-		if n > 0 {
-			data["HiddenShorts"] = fmt.Sprintf(" · %d hidden", n)
+	data["Videos"], data["Groups"], data["Next"], data["Ctx"] = vids, groups, next, watchContext(q)
+	if first {
+		// What the View menu shows, counted for this page, and a note for what it hides.
+		kinds := s.feedKinds(u.ID, set, q)
+		data["Kinds"] = kinds
+		data["HiddenNote"], data["HiddenKeys"] = hiddenNote(kinds)
+		// Videos started and not finished come first, on the plain feed only.
+		if q["q"] == "" && q["channel"] == "" && q["list"] == "" {
+			data["Continue"] = s.continueWatching(u.ID)
 		}
-	}
-	if q["channel"] != "" {
-		// Which of the user's lists hold this channel, for the list buttons in the header.
-		inList := map[int64]bool{}
-		if rows, err := s.DB.Query(`SELECT lc.list_id FROM list_channels lc JOIN lists l ON l.id = lc.list_id
-			WHERE l.user_id = ? AND lc.channel_id = ?`, u.ID, q["channel"]); err == nil {
-			for rows.Next() {
-				var id int64
-				if rows.Scan(&id) == nil {
-					inList[id] = true
-				}
-			}
-			rows.Close()
-		}
-		data["InList"] = inList
-		var title string
-		var avatar, subscribed bool
-		s.DB.QueryRow(`SELECT title, coalesce(thumbnail LIKE 'https://%', 0),
-			EXISTS (SELECT 1 FROM subscriptions WHERE user_id = ? AND channel_id = c.id)
-			FROM channels c WHERE id = ?`, u.ID, q["channel"]).Scan(&title, &avatar, &subscribed)
-		// A saved video's channel can be one the viewer does not follow (any more): offer to subscribe.
-		data["ChannelTitle"], data["ChannelAvatar"], data["Subscribed"] = title, avatar, subscribed
 	}
 	if len(vids) == 0 && q["before"] == "" {
 		var subs, pending int
@@ -304,6 +383,52 @@ func (s *Server) feedPage(w http.ResponseWriter, r *http.Request) {
 		data["Subs"], data["Pending"] = subs, pending
 	}
 	s.render(w, r, "feed", data)
+}
+
+// channelHead fills in a channel page's header: title, avatar, whether the
+// viewer follows it, which of their lists hold it, and its tabs with counts.
+func (s *Server) channelHead(userID, channelID string, set map[string]string, data M) {
+	var title string
+	var avatar, subscribed bool
+	s.DB.QueryRow(`SELECT title, coalesce(thumbnail LIKE 'https://%', 0),
+		EXISTS (SELECT 1 FROM subscriptions WHERE user_id = ? AND channel_id = c.id)
+		FROM channels c WHERE id = ?`, userID, channelID).Scan(&title, &avatar, &subscribed)
+	// A saved video's channel can be one the viewer does not follow (any more): offer to subscribe.
+	data["ChannelTitle"], data["ChannelAvatar"], data["Subscribed"] = title, avatar, subscribed
+	inList := map[int64]bool{}
+	if rows, err := s.DB.Query(`SELECT lc.list_id FROM list_channels lc JOIN lists l ON l.id = lc.list_id
+		WHERE l.user_id = ? AND lc.channel_id = ?`, userID, channelID); err == nil {
+		for rows.Next() {
+			var id int64
+			if rows.Scan(&id) == nil {
+				inList[id] = true
+			}
+		}
+		rows.Close()
+	}
+	data["InList"] = inList
+	var videos, shorts, live int
+	s.DB.QueryRow(`SELECT coalesce(sum(kind NOT IN ('short', 'live', 'upcoming')), 0), coalesce(sum(kind = 'short'), 0),
+		coalesce(sum(kind IN ('live', 'upcoming')), 0) FROM videos WHERE channel_id = ?`, channelID).Scan(&videos, &shorts, &live)
+	all := []channelTabCount{{"videos", "Videos", videos, false}, {"shorts", "Shorts", shorts, false}, {"live", "Live", live, false}}
+	var tabs []channelTabCount
+	for _, t := range all {
+		if t.N > 0 {
+			tabs = append(tabs, t)
+		}
+	}
+	// The saved tab may be one this channel has nothing in: show its first tab instead of an empty page.
+	tab := channelTab(set)
+	if len(tabs) > 0 && !slices.ContainsFunc(tabs, func(t channelTabCount) bool { return t.Key == tab }) {
+		tab = tabs[0].Key
+	}
+	set["channel_tab"] = tab
+	for i := range tabs {
+		tabs[i].On = tabs[i].Key == tab
+	}
+	if len(tabs) > 1 {
+		data["ChannelTabs"] = tabs
+	}
 }
 
 // watchContext is the query a watch link carries from a filtered feed (a list, a

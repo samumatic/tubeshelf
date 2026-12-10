@@ -226,6 +226,7 @@ func (s *Server) keysPage(w http.ResponseWriter, r *http.Request) {
 // allowed values per user setting; nil means "0 or 1".
 var userChoices = map[string][]string{
 	"theme": {"system", "dark", "light"}, "view": {"grid", "list"}, "sort": {"newest", "oldest"},
+	"channel_tab":   {"videos", "shorts", "live"},
 	"sidebar":       {"expanded", "collapsed"},
 	"sidebar_width": sidebarWidths(),
 	"hide_shorts":   nil, "hide_watched": nil, "hide_members": nil, "hide_live": nil, "group_days": nil,

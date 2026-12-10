@@ -215,9 +215,6 @@ func (s *Server) loadTemplates() error {
 		"card": func(v Video, set map[string]string, ctx ...string) M {
 			return M{"V": v, "Set": set, "Ctx": strings.Join(ctx, "")}
 		},
-		"toggle": func(key, label string, set map[string]string) M {
-			return M{"Key": key, "Label": label, "On": set[key] == "1"}
-		},
 		"list":        func(items ...string) []string { return items },
 		"split":       strings.Split,
 		"hasPrefix":   strings.HasPrefix,
