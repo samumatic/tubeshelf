@@ -62,7 +62,8 @@ document.addEventListener('submit', async (e) => {
   const active = on.value === '1';
   on.value = active ? '0' : '1';
   const button = form.querySelector('button');
-  button.setAttribute('aria-pressed', active);
+  // Menu items (a channel's Lists menu) say checked; buttons say pressed.
+  button.setAttribute(button.hasAttribute('aria-checked') ? 'aria-checked' : 'aria-pressed', active);
   if (!still.matches) button.querySelector('svg')?.animate({ scale: [1, 1.3, 1] }, { duration: 280, easing: ease });
   const card = form.closest('.card');
   if (card) card.classList.toggle(form.dataset.toggle, active);
@@ -117,11 +118,34 @@ document.addEventListener('beforetoggle', (e) => {
   if (!menu.classList?.contains('row-menu') || e.newState !== 'open') return;
   const b = document.querySelector(`[popovertarget="${CSS.escape(menu.id)}"]`).getBoundingClientRect();
   const below = innerHeight - b.bottom > 120;
-  menu.style.left = Math.max(8, b.right - 220) + 'px';
+  menu.style.left = Math.max(8, b.right - (Number(menu.dataset.width) || 220)) + 'px';
   menu.style.top = below ? b.bottom + 4 + 'px' : 'auto';
   menu.style.bottom = below ? 'auto' : innerHeight - b.top + 4 + 'px';
 }, true);
 addEventListener('scroll', () => document.querySelectorAll('.row-menu:popover-open').forEach((m) => m.hidePopover()), { passive: true });
+
+// Menus that take the keyboard (View, a channel's Lists): the first item has focus on open, arrows move.
+for (const menu of document.querySelectorAll('[popover][data-menu-keys]')) {
+  const owner = document.querySelector(`[popovertarget="${CSS.escape(menu.id)}"]`);
+  const items = () => [...menu.querySelectorAll('[role^="menuitem"]')];
+  menu.addEventListener('toggle', (e) => {
+    owner?.setAttribute('aria-expanded', e.newState === 'open');
+    if (e.newState === 'open') items()[0]?.focus();
+  });
+  menu.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+    const list = items();
+    const i = list.indexOf(document.activeElement);
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length;
+    list[to]?.focus();
+    e.preventDefault();
+  });
+}
+
+// A channel avatar that fails to load leaves its initial showing, not a broken-image icon.
+const dropBroken = (img) => img.closest('.avatar') && img.remove();
+document.addEventListener('error', (e) => e.target instanceof HTMLImageElement && dropBroken(e.target), true);
+for (const img of document.querySelectorAll('.avatar img')) if (img.complete && !img.naturalWidth) dropBroken(img);
 
 // Destructive actions ask once, in one dialog. Without JavaScript the form's "I am sure" box does the same job.
 {
