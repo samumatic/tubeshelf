@@ -934,6 +934,13 @@ dialog.palette[open]::backdrop { opacity: 1; transition-duration: var(--dur-slow
   .page-watch .player { position: sticky; top: 52px; z-index: var(--z-nav); width: calc(100% + 2 * var(--s4)); max-width: none; margin-inline: calc(-1 * var(--s4)); border-radius: 0; }
   .page-watch .player .screen, .page-watch .player .bar { border-radius: 0; }
   .page-watch main { padding-top: 0; }
+  /* The tabs come right after the actions, to be on the first screen; the description follows them, above the chosen tab's list. */
+  .watch { gap: 0; }
+  .watch-info, .watch-panel { display: contents; }
+  .watch-info h1 { margin-top: var(--s5); }
+  .tabs { margin: var(--s5) 0 0; }
+  .description { order: 1; }
+  .watch-panel > [role="tabpanel"] { order: 2; margin-top: var(--s5); }
   /* Channels: one line per channel, unsubscribe on the right; the counts move under the name. */
   .channel-table tr { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px var(--s3); padding: var(--s3); margin-bottom: var(--s2); }
   .channel-table td:first-child { grid-column: 1; }
