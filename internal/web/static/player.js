@@ -39,6 +39,8 @@ function setup(box) {
   // The last sponsor skipped; watching once Enter or Undo went back into it. Enter decides by this,
   // not by the reported time alone, which lags behind a seek in the real player.
   let lastSkip = null;
+  // Where the extension's copy of a sponsor starts later than ours, going back lands behind that start.
+  const backTo = new Map();
   // The embed keeps reporting the old time for a moment after seekTo; until it reports near the target,
   // those reports are ignored so the bar, the auto skip and Enter see where the video is going.
   let seekGuard = null;
@@ -95,11 +97,14 @@ function setup(box) {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => (toast.hidden = true), action ? 5000 : 1600);
   }
+  // Back to just inside the sponsor, not to its exact start: the SponsorBlock browser extension, which also
+  // works inside the embed, skips every sponsor that starts at or after the point a seek lands on.
   const undoSkip = () => {
     if (!lastSkip) return;
+    const [from, to] = lastSkip.seg;
     log('undo', lastSkip.seg, 'from', now.t);
     lastSkip.watching = true;
-    seek(lastSkip.seg[0]);
+    seek(backTo.get(lastSkip.seg) ?? from + Math.min(0.2, (to - from) / 2));
     say(touch ? 'Playing sponsor' : 'Playing sponsor · Enter to skip');
   };
   function skipSegment(seg) {
@@ -240,11 +245,16 @@ function setup(box) {
       // Something else jumped over a sponsor (the SponsorBlock browser extension also works inside the
       // embed): take it as our skip, so Enter can undo it.
       const jumped = !ours && now.t - before > 2 && segments.find((s) => before >= s[0] - 3 && before < s[1] - 0.5 && now.t >= s[1] - 1 && now.t < s[1] + 3);
-      if (jumped && lastSkip?.seg !== jumped) {
+      if (jumped && (lastSkip?.seg !== jumped || lastSkip.watching)) {
         log('skipped by someone else', jumped, 'from', before);
         watchAnyway.add(jumped);
+        // Skipped again right after going back to it: go back once more, behind the start the extension knows.
+        const again = lastSkip?.seg === jumped && !backTo.has(jumped) && before < jumped[0] + 5;
+        // The last report came up to 0.3 s before the jump.
+        if (before > jumped[0]) backTo.set(jumped, Math.min(before + 0.3 * now.rate + 0.2, jumped[1] - 1));
         lastSkip = { seg: jumped, watching: false };
-        say(touch ? 'Skipped sponsor' : 'Skipped sponsor · Enter to undo', { label: 'Undo', run: undoSkip });
+        if (again) undoSkip();
+        else say(touch ? 'Skipped sponsor' : 'Skipped sponsor · Enter to undo', { label: 'Undo', run: undoSkip });
       }
       const hit = segments.find((s) => !watchAnyway.has(s) && now.t >= s[0] && now.t < s[1] - 0.5);
       if (hit) skipSegment(hit);
