@@ -522,20 +522,24 @@ main:has(> .watch) { padding-top: 16px; }
 .watch { --video-w: min(100%, calc((100dvh - 264px) * 16 / 9)); display: flex; flex-direction: column; gap: var(--s6); }
 /* Theater: the video as large as the screen allows; the title is a scroll away. */
 .theater .watch { --video-w: min(100%, calc((100dvh - 96px) * 16 / 9)); }
-/* Wide screens: Up next beside the video, as on YouTube, so the title and buttons stay above the fold. */
-@media (min-width: 1280px) {
-  html:not(.theater) .watch:has(> .up-next) { display: grid; grid-template-columns: minmax(0, var(--video-w)) 340px; grid-template-rows: auto auto 1fr; justify-content: center; gap: var(--s5) var(--s6); align-items: start;
-    --video-w: min(calc(100vw - 340px - 160px), calc((100dvh - 264px) * 16 / 9)); }
-  html:not(.theater) .watch:has(> .up-next) > :not(.up-next) { grid-column: 1; width: 100%; margin-inline: 0; }
-  html:not(.theater) .watch > .up-next { grid-column: 2; grid-row: 1 / span 3; }
-  html:not(.theater) .up-next .videos { grid-template-columns: 1fr; gap: var(--s3); }
-  html:not(.theater) .up-next .card { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 10px; align-items: start; }
-  html:not(.theater) .up-next .card .meta { margin-top: 0; }
-  html:not(.theater) .up-next .card .avatar, html:not(.theater) .up-next .card .actions { display: none; }
-  html:not(.theater) .up-next .card h3 { font-size: 0.875rem; line-height: 1.1875rem; }
-  html:not(.theater) .up-next .card p { font-size: 0.8125rem; }
+/* From 1024px the panel sits beside the video, as on YouTube, and scrolls on its own, so reading comments never moves
+   the video. The first column takes what the panel leaves of the page, whatever the sidebar's width. */
+@media (min-width: 1024px) and (min-height: 501px) {
+  html:not(.theater) .watch { --video-w: 100%; display: grid; grid-template-columns: minmax(0, calc((100dvh - 264px) * 16 / 9)) 300px; grid-template-rows: auto 1fr; justify-content: center; align-items: start; gap: var(--s5); }
+  html:not(.theater) .watch-panel { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: var(--s5); display: flex; flex-direction: column; max-height: calc(100dvh - 2 * var(--s5)); }
+  /* The side padding keeps focus outlines inside the scrolling box. */
+  html:not(.theater) .watch-panel > [role="tabpanel"] { min-height: 0; margin-inline: -6px; padding: 0 6px 6px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  html:not(.theater) .watch-panel .videos { grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+  html:not(.theater) .watch-panel .card { display: grid; grid-template-columns: 47% minmax(0, 1fr); gap: 10px; align-items: start; }
+  html:not(.theater) .watch-panel .card .meta { margin-top: 0; }
+  html:not(.theater) .watch-panel .card .avatar, html:not(.theater) .watch-panel .card .actions { display: none; }
+  html:not(.theater) .watch-panel .card h3 { font-size: 0.875rem; line-height: 1.1875rem; }
+  html:not(.theater) .watch-panel .card p { font-size: 0.8125rem; }
 }
-.player, .watch-info, .comments { width: var(--video-w); margin-inline: auto; }
+@media (min-width: 1280px) and (min-height: 501px) {
+  html:not(.theater) .watch { grid-template-columns: minmax(0, calc((100dvh - 264px) * 16 / 9)) 340px; column-gap: var(--s6); }
+}
+.player, .watch-info, .watch-panel { width: var(--video-w); margin-inline: auto; }
 /* The player is a dark island in both themes, as on YouTube. */
 .player { --fg: #f2f2f2; --fg-muted: #a3a3a3; --fill-muted: rgb(255 255 255 / 0.08); --fill-hover: rgb(255 255 255 / 0.1); --fill-selected: rgb(255 255 255 / 0.16); --surface-raised: #232323; --border: rgb(255 255 255 / 0.1);
   --seek: #e5484d; position: relative; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius-lg); background: #000; color: var(--fg); color-scheme: dark; outline: none; box-shadow: 0 0 0 1px var(--border); }
@@ -604,7 +608,7 @@ main:has(> .watch) { padding-top: 16px; }
 .next-card strong { max-width: 36ch; font: 400 1.25rem/1.75rem var(--font-display); }
 .next-card div { display: flex; gap: 8px; margin-top: 8px; }
 /* Keyboard hints and theater make no sense on touch screens or phones. */
-@media (hover: none) { .player [data-act="keys"], .keys-hint { display: none; } }
+@media (hover: none) { .keys-hint { display: none; } }
 @media (max-width: 1023px) { .player .wide-only { display: none; } }
 .keys-dialog { width: min(440px, calc(100% - 32px)); padding: 24px; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--surface-raised); color: var(--fg); }
 .keys-dialog::backdrop { background: rgb(0 0 0 / 0.5); }
@@ -620,9 +624,21 @@ main:has(> .watch) { padding-top: 16px; }
 .watch-meta .channel strong { display: block; color: var(--fg); font-weight: 600; }
 .watch-meta .channel time { display: block; font-size: 0.8125rem; }
 .watch-meta .channel:hover strong { text-decoration: underline; text-underline-offset: 3px; }
-.up-next .day { margin: 0 0 var(--s4); }
-.comments { margin-top: calc(-1 * var(--s3)); }
-.comments-body { display: grid; gap: var(--s4); margin-top: var(--s4); }
+/* Tabs, ported once from @pocket-id/ui 0.2.0 as plain CSS: a raised pill on the chosen tab, whose heavier weight has its
+   room reserved (::after), so nothing shifts. The muted track behind them is TubeShelf's own. */
+.tabs { display: flex; flex: none; gap: 4px; width: fit-content; margin-bottom: var(--s4); padding: 2px; border-radius: calc(var(--radius-sm) + 2px); background: var(--fill-muted); }
+.tabs [role="tab"] { display: inline-grid; place-content: center; height: var(--h-sm); padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--fg-muted); font: var(--text-control); white-space: nowrap; cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-base) var(--ease-in-out), box-shadow var(--dur-base) var(--ease-in-out); }
+.tabs [role="tab"]::after { content: attr(data-label); height: 0; overflow: hidden; visibility: hidden; font-weight: 500; }
+.tabs [role="tab"]:hover { color: var(--fg); }
+.tabs [role="tab"][aria-selected="true"] { background: var(--surface-raised); color: var(--fg); font-weight: 500; box-shadow: inset 0 0 0 1px var(--border-selected), var(--elevation-selected); }
+.tabs [role="tab"]:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (forced-colors: active) { .tabs [role="tab"][aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; } }
+@media (max-width: 860px) { .tabs [role="tab"] { height: 40px; } }
+.up-next h2 { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s3); color: var(--fg-muted); font-size: 0.8125rem; line-height: 1.25rem; font-weight: 500; }
+.up-next h2 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.up-next h2 kbd { flex: none; margin-left: auto; }
+.comments-body { display: grid; gap: var(--s4); max-width: 760px; }
 .comment { display: grid; grid-template-columns: 36px 1fr; gap: 12px; font-size: 0.875rem; line-height: 1.3125rem; }
 .comment .avatar { width: 36px; height: 36px; }
 .comment-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; color: var(--fg-muted); font-size: 0.8125rem; }
@@ -630,14 +646,12 @@ main:has(> .watch) { padding-top: 16px; }
 .comment-head .badge { position: static; padding: 0 6px; border-radius: var(--radius-xs); background: var(--fill-selected); color: var(--fg); font-size: 0.75rem; }
 .comment-text { white-space: pre-line; overflow-wrap: anywhere; }
 /* Long text shows a few lines and a Show more button (app.js adds it only when something is cut). */
-[data-clamp]:not(.open) > p, p[data-clamp]:not(.open) { display: -webkit-box; -webkit-line-clamp: var(--lines, 6); -webkit-box-orient: vertical; overflow: hidden; }
+[data-clamp]:not(.open) > .description-text, p[data-clamp]:not(.open) { display: -webkit-box; -webkit-line-clamp: var(--lines, 6); -webkit-box-orient: vertical; overflow: hidden; }
 .description { --lines: 3; margin-top: var(--s4); padding: 12px 16px; border-radius: var(--radius-md); background: var(--fill-muted); font-size: 0.875rem; line-height: 1.3125rem; }
 .description p { white-space: pre-line; overflow-wrap: anywhere; }
+.description p + p { margin-top: 8px; }
 .description a, .comment-text a { color: var(--fg); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .description .link { margin-top: 4px; color: var(--fg); }
-.comments { max-width: 760px; }
-.comments summary h2 { display: inline; font: 400 1.25rem/1.75rem var(--font-display); }
-.comments summary { padding: 8px 0; cursor: pointer; }
 .clamp-more { display: block; margin-top: 2px; }
 .comment-foot { display: flex; gap: 12px; margin-top: 2px; color: var(--fg-muted); font-size: 0.8125rem; }
 .comments-more { justify-self: start; }
@@ -796,8 +810,8 @@ dialog.palette[open]::backdrop { opacity: 1; transition-duration: var(--dur-slow
 /* Under 640px: a top bar, and the navigation floats above the page as a pill next to the search button. */
 @media (max-width: 639px) {
   .sidebar, .backdrop { display: none; }
-  /* No keyboard on a phone: the shortcuts button pushed Fullscreen off the bar. */
-  .buttons [data-act="keys"], .buttons [data-act="youtube"] { display: none; }
+  /* The actions stay on one line: Open on YouTube is its icon alone. */
+  .watch-meta [data-youtube] span { display: none; }
   .player .bar { padding-inline: 4px; }
   .buttons { gap: 0; }
   .buttons .time { margin-left: 4px; }
@@ -915,11 +929,18 @@ dialog.palette[open]::backdrop { opacity: 1; transition-duration: var(--dur-slow
 .keys-item kbd { margin-left: auto; }
 @media (hover: none) { .keys-item { display: none; } }
 
-/* Phone: the video stays in view while Up next and comments scroll under it. */
+/* Phone: the video stays in view while the panel scrolls under it. */
 @media (max-width: 639px) {
   .page-watch .player { position: sticky; top: 52px; z-index: var(--z-nav); width: calc(100% + 2 * var(--s4)); max-width: none; margin-inline: calc(-1 * var(--s4)); border-radius: 0; }
   .page-watch .player .screen, .page-watch .player .bar { border-radius: 0; }
   .page-watch main { padding-top: 0; }
+  /* The tabs come right after the actions, to be on the first screen; the description follows them, above the chosen tab's list. */
+  .watch { gap: 0; }
+  .watch-info, .watch-panel { display: contents; }
+  .watch-info h1 { margin-top: var(--s5); }
+  .tabs { margin: var(--s5) 0 0; }
+  .description { order: 1; }
+  .watch-panel > [role="tabpanel"] { order: 2; margin-top: var(--s5); }
   /* Channels: one line per channel, unsubscribe on the right; the counts move under the name. */
   .channel-table tr { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px var(--s3); padding: var(--s3); margin-bottom: var(--s2); }
   .channel-table td:first-child { grid-column: 1; }

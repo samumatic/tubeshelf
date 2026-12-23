@@ -738,8 +738,9 @@ addEventListener('popstate', () => {
 // Long descriptions and comments show a few lines; a Show more button appears only where text is cut.
 function clamps(root = document) {
   for (const el of root.querySelectorAll('[data-clamp]:not([data-clamp-ready])')) {
+    const text = el.matches('p') ? el : el.querySelector('.description-text');
+    if (text && !text.clientHeight) continue; // in a hidden tab: measured once it is shown
     el.dataset.clampReady = '';
-    const text = el.matches('p') ? el : el.querySelector('p');
     if (!text || text.scrollHeight <= text.clientHeight + 2) continue;
     let button = el.querySelector('[data-clamp-toggle]');
     if (!button) {
@@ -757,7 +758,7 @@ function clamps(root = document) {
   }
 }
 clamps();
-new MutationObserver(() => clamps()).observe(document.body, { childList: true, subtree: true });
+new MutationObserver(() => clamps()).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
 
 // Filter a long table as you type (Channels, Users).
 document.addEventListener('input', (e) => {

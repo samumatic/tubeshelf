@@ -29,8 +29,6 @@
         <button type="button" class="icon-button" data-act="captions" aria-label="Captions (c)" aria-pressed="{{eq .Set.captions "1"}}" data-tip="Captions" data-tip-key="C">{{template "i-captions"}}</button>
         <button type="button" class="speed" popovertarget="speed-menu" aria-haspopup="menu" aria-label="Playback speed" data-tip="Speed" data-tip-key="⇧, ⇧.">1×</button>
         <button type="button" class="icon-button wide-only" data-act="theater" aria-label="Theater mode (t)" aria-pressed="{{eq .Set.theater "1"}}" data-tip="Theater" data-tip-key="T">{{template "i-theater"}}</button>
-        <button type="button" class="icon-button" data-act="youtube" aria-label="Continue on YouTube (to cast to a TV)" data-tip="Continue on YouTube">{{template "i-external"}}</button>
-        <button type="button" class="icon-button" data-act="keys" aria-label="Keyboard shortcuts (?)" data-tip="Shortcuts" data-tip-key="?">{{template "i-keyboard"}}</button>
         <button type="button" class="icon-button" data-act="fullscreen" aria-label="Fullscreen (f)" data-tip="Fullscreen" data-tip-key="F">{{template "i-expand"}}{{template "i-shrink"}}</button>
       </div>
       <div id="speed-menu" class="popmenu speed-menu" popover role="menu" aria-label="Playback speed">
@@ -75,24 +73,28 @@
           <input type="hidden" name="on" value="{{if .V.Later}}0{{else}}1{{end}}">
           <button class="button" aria-pressed="{{.V.Later}}">{{template "i-clock"}} Later</button>
         </form>
-        <a class="button" href="https://www.youtube.com/watch?v={{.V.ID}}" target="_blank" rel="noopener">{{template "i-external"}} Open on YouTube</a>
+        {{/* player.js adds the current time, to go on (or cast) from there. */}}
+        <a class="button" data-youtube href="https://www.youtube.com/watch?v={{.V.ID}}" target="_blank" rel="noopener" aria-label="Open on YouTube">{{template "i-external"}} <span>Open on YouTube</span></a>
       </div>
     </div>
-    {{with .Description}}<div class="description" data-clamp><p>{{linkify .}}</p><button type="button" class="link" data-clamp-toggle hidden>Show more</button></div>{{end}}
+    {{with .Description}}<div class="description" data-clamp><div class="description-text">{{range paragraphs .}}<p>{{linkify .}}</p>{{end}}</div><button type="button" class="link" data-clamp-toggle hidden>Show more</button></div>{{end}}
   </div>
 
-  <section class="comments" aria-label="Comments">
-    <details data-comments="/videos/{{.V.ID}}/comments">
-      <summary><h2>Comments</h2></summary>
+  {{$comments := eq .Set.watch_tab "comments"}}
+  <aside class="watch-panel" aria-label="Up next and comments">
+    <div class="tabs" role="tablist" aria-label="Up next and comments">
+      <button type="button" role="tab" id="tab-next" aria-controls="panel-next" data-tab="next" data-label="Up next" aria-selected="{{not $comments}}"{{if $comments}} tabindex="-1"{{end}}>Up next</button>
+      <button type="button" role="tab" id="tab-comments" aria-controls="panel-comments" data-tab="comments" data-label="Comments" aria-selected="{{$comments}}"{{if not $comments}} tabindex="-1"{{end}}>Comments</button>
+    </div>
+    <div class="up-next" role="tabpanel" id="panel-next" aria-labelledby="tab-next"{{if $comments}} hidden{{end}}>
+      {{if .UpNext}}
+      <h2><span>Continues {{.Continues}}</span><kbd class="keys-hint" title="Shift+N plays the next video">⇧N</kbd></h2>
+      <div class="videos">{{range .UpNext}}{{template "card" (card . $.Set $.Ctx)}}{{end}}</div>
+      {{else}}<p class="muted">Nothing up next.</p>{{end}}
+    </div>
+    <div class="comments" role="tabpanel" id="panel-comments" aria-labelledby="tab-comments" data-comments="/videos/{{.V.ID}}/comments"{{if not $comments}} hidden{{end}}>
       <div class="comments-body" aria-live="polite"><p class="muted">Loading comments…</p></div>
-    </details>
-  </section>
-
-  {{if .UpNext}}
-  <section class="up-next" aria-labelledby="up-next">
-    <h2 id="up-next" class="day">Up next</h2>
-    <div class="videos">{{range .UpNext}}{{template "card" (card . $.Set $.Ctx)}}{{end}}</div>
-  </section>
-  {{end}}
+    </div>
+  </aside>
 </div>
 {{end}}

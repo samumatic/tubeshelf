@@ -264,8 +264,9 @@ function setup(box) {
   }, { signal });
 
   // ---------- Comments ----------
-  // Loaded when first opened, through the server, so the browser still only contacts YouTube for the video.
-  const comments = document.querySelector('details[data-comments]');
+  // Loaded when their tab is first shown, through the server, so the browser still only contacts YouTube for the video.
+  let showComments = () => {};
+  const comments = document.querySelector('[data-comments]');
   if (comments) {
     const body = comments.querySelector('.comments-body');
     // A failed load leaves a Try again button that repeats it (YouTube refuses now and then; trains lose signal).
@@ -301,11 +302,11 @@ function setup(box) {
       }
     };
     let started = false;
-    comments.addEventListener('toggle', () => {
-      if (!comments.open || started) return;
+    showComments = () => {
+      if (started) return;
       started = true;
       load('').then((f) => body.replaceChildren(f)).catch(() => {});
-    }, { signal });
+    };
     body.addEventListener('click', async (e) => {
       const retry = e.target.closest('[data-comments-retry]');
       if (retry) {
@@ -326,6 +327,41 @@ function setup(box) {
         body.append(f);
       }
     }, { signal });
+  }
+
+  // ---------- Panel: Up next and Comments as tabs ----------
+  const tablist = document.querySelector('.watch-panel [role="tablist"]');
+  if (tablist) {
+    const tabs = [...tablist.querySelectorAll('[role="tab"]')];
+    const select = (tab) => {
+      if (tab.getAttribute('aria-selected') === 'true') return;
+      for (const t of tabs) {
+        t.setAttribute('aria-selected', t === tab);
+        t.tabIndex = t === tab ? 0 : -1;
+        document.getElementById(t.getAttribute('aria-controls')).hidden = t !== tab;
+      }
+      if (tab.dataset.tab === 'comments') showComments();
+      remember('watch_tab', tab.dataset.tab);
+    };
+    tablist.addEventListener('click', (e) => {
+      const tab = e.target.closest('[role="tab"]');
+      if (!tab) return;
+      select(tab);
+      // As with the bar's buttons: after a mouse click or tap (detail > 0) the keys stay the player's.
+      if (e.detail > 0) box.focus({ preventScroll: true });
+    }, { signal });
+    // On a focused tab the arrows, Home and End switch tabs instead of seeking.
+    tablist.addEventListener('keydown', (e) => {
+      const i = tabs.indexOf(e.target);
+      const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (i < 0 || to === undefined || e.metaKey || e.ctrlKey || e.altKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const tab = tabs[(to + tabs.length) % tabs.length];
+      select(tab);
+      tab.focus();
+    }, { signal });
+    if (tabs.some((t) => t.dataset.tab === 'comments' && t.getAttribute('aria-selected') === 'true')) showComments();
   }
 
   if (box.dataset.sponsorblock === '1') {
@@ -451,13 +487,17 @@ function setup(box) {
 
   const actions = {
     play: toggle, back: () => seek(position() - 10), forward: () => seek(position() + 10), mute,
-    captions: toggleCaptions, fullscreen, keys: showKeys, theater, next: playNext,
-    // Hand over to YouTube (to cast, or for features the embed lacks) at the same moment.
-    youtube: () => {
-      if (loaded) command('pauseVideo');
-      window.open(`https://www.youtube.com/watch?v=${box.dataset.id}&t=${Math.floor(position())}s`, '_blank', 'noopener');
-    },
+    captions: toggleCaptions, fullscreen, theater, next: playNext,
   };
+  // Hand over to YouTube (to cast, or for features the embed lacks) at the same moment; also with a middle click.
+  const youtube = document.querySelector('.watch-meta a[data-youtube]');
+  const handOver = (e) => {
+    if (e.button > 1) return;
+    youtube.href = `https://www.youtube.com/watch?v=${id}&t=${Math.floor(position())}s`;
+    if (loaded) command('pauseVideo');
+  };
+  youtube?.addEventListener('click', handOver, { signal });
+  youtube?.addEventListener('auxclick', handOver, { signal });
   // A clicked control gives focus back to the player, so Enter and space stay player keys
   // (keyboard users who tab to a control still press it with Enter).
   box.querySelector('.bar').addEventListener('pointerup', (e) => {
