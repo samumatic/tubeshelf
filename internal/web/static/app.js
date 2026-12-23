@@ -65,6 +65,8 @@ document.addEventListener('submit', async (e) => {
   // Menu items (a channel's Lists menu) say checked; buttons say pressed.
   button.setAttribute(button.hasAttribute('aria-checked') ? 'aria-checked' : 'aria-pressed', active);
   if (!still.matches) button.querySelector('svg')?.animate({ scale: [1, 1.3, 1] }, { duration: 280, easing: ease });
+  const lists = form.closest('[data-lists]');
+  if (lists) nameLists(lists);
   const card = form.closest('.card');
   if (card) card.classList.toggle(form.dataset.toggle, active);
   const removed = card && !active && document.body.classList.contains('page-later') && form.dataset.toggle === 'later';
@@ -79,6 +81,15 @@ document.addEventListener('submit', async (e) => {
   }
   delete form.dataset.undoing;
 });
+
+// The Library's Channels tab names the lists a channel is in on the button that opens its Lists menu.
+function nameLists(cell) {
+  const text = [...cell.querySelectorAll('[aria-checked="true"] span')].map((el) => el.textContent).join(', ');
+  const names = cell.querySelector('.names');
+  names.textContent = text || 'Add to list';
+  names.classList.toggle('none', !text);
+  cell.querySelector('.lists-button').title = text;
+}
 
 // A short message at the bottom of the screen, with an Undo button when undo is given.
 let snackTimer;
@@ -113,12 +124,13 @@ document.addEventListener('submit', async (e) => {
   if (!res.ok) return location.reload();
   const { message, restore, rows } = await res.json();
   const feed = document.getElementById('feed');
-  for (const { id } of rows) {
+  if (!feed) leaveList(form.closest('#members > li'));
+  else for (const { id } of rows) {
     const card = feed.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
     if (card) leave(card.closest('.history-item') || card);
   }
   // Once they have faded: day headings count again, and Watch later's count and Play all follow.
-  setTimeout(() => {
+  if (feed) setTimeout(() => {
     for (const h of feed.querySelectorAll('.day')) {
       let n = 0;
       for (let el = h.nextElementSibling; el?.matches('.history-item'); el = el.nextElementSibling) n++;
@@ -141,6 +153,118 @@ document.addEventListener('submit', async (e) => {
   });
 });
 
+// A list's page: a removed channel goes back to the ones to add, and the counts follow.
+function leaveList(row) {
+  const next = row.nextElementSibling || row.previousElementSibling;
+  if (row.contains(document.activeElement)) (next?.querySelector('form button') || document.querySelector('[data-filter-rows="#others"]'))?.focus();
+  row.inert = true;
+  leave(row);
+  const left = document.querySelectorAll('#members > li:not([inert])').length;
+  document.getElementById('member-count').textContent = `${left} channel${left === 1 ? '' : 's'}`;
+  document.getElementById('members-empty').hidden = left > 0;
+  const other = document.querySelector(`#others > [data-id="${CSS.escape(row.dataset.id)}"]`);
+  other.dataset.filterText = other.dataset.title;
+  other.hidden = false;
+  document.getElementById('others-empty').hidden = true;
+  document.querySelector('.pick-bar').hidden = false;
+  document.querySelector('[data-filter-rows="#others"]')?.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+// "Add 3 channels": the button counts the ticks, also those the filter hides.
+{
+  const others = document.getElementById('others'), button = document.querySelector('.pick-bar button');
+  const count = () => {
+    const n = others.querySelectorAll(':checked').length;
+    button.disabled = !n;
+    button.textContent = n ? `Add ${n} channel${n === 1 ? '' : 's'}` : 'Add channels';
+  };
+  others?.addEventListener('change', count);
+  if (others) addEventListener('pageshow', count);
+}
+
+// Lists are put in order by dragging their grip, or with the arrow keys on it. Each move is saved at once.
+for (const list of document.querySelectorAll('[data-reorder]')) {
+  const rows = () => [...list.children];
+  if (rows().length < 2) continue;
+  const said = Object.assign(document.createElement('p'), { className: 'sr' });
+  said.setAttribute('role', 'status');
+  list.after(said);
+  let kept = rows(), saving = false, again = false;
+  const save = async () => {
+    again = true;
+    if (saving) return;
+    saving = true;
+    while (again) {
+      again = false;
+      const now = rows();
+      if (now.every((row, i) => row === kept[i])) break;
+      const body = new URLSearchParams(now.map((row) => ['id', row.dataset.id]));
+      const res = await fetch(list.dataset.reorder, { method: 'POST', body, keepalive: true, headers: { 'X-Requested-With': 'fetch' } }).catch(() => null);
+      if (res && !res.ok) return location.reload();
+      if (res) kept = now;
+      else {
+        list.append(...kept);
+        offline();
+      }
+    }
+    saving = false;
+  };
+  for (const row of rows()) {
+    const grip = row.querySelector('.grip');
+    grip.hidden = false;
+    // The neighbour moves, not the row: a moved element loses its focus and the captured pointer.
+    const move = (up) => {
+      const other = up ? row.previousElementSibling : row.nextElementSibling;
+      if (!other) return false;
+      if (up) row.after(other); else row.before(other);
+      return true;
+    };
+    grip.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      if (!move(e.key === 'ArrowUp')) return;
+      row.scrollIntoView({ block: 'nearest' });
+      said.textContent = `${row.dataset.name}, ${rows().indexOf(row) + 1} of ${rows().length}`;
+      save();
+    });
+    let from = null; // where the pointer took hold, as the page's y
+    grip.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      grip.setPointerCapture(e.pointerId);
+      from = e.pageY;
+      row.classList.add('dragging');
+    });
+    grip.addEventListener('pointermove', (e) => {
+      if (from === null) return;
+      for (const up of [true, false]) {
+        const other = up ? row.previousElementSibling : row.nextElementSibling;
+        if (!other) continue;
+        const box = other.getBoundingClientRect(), middle = box.top + box.height / 2;
+        if (up ? e.clientY > middle : e.clientY < middle) continue;
+        const was = row.offsetTop;
+        move(up);
+        from += row.offsetTop - was;
+      }
+      row.style.translate = `0 ${e.pageY - from}px`;
+    });
+    grip.addEventListener('lostpointercapture', () => {
+      from = null;
+      row.classList.remove('dragging');
+      row.style.translate = '';
+      save();
+    });
+  }
+}
+
+// Buttons that open or close a dialog by commandfor, where the browser does not do it by itself yet.
+if (!('commandForElement' in HTMLButtonElement.prototype)) {
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button[commandfor]');
+    const dialog = b && document.getElementById(b.getAttribute('commandfor'));
+    if (dialog) b.getAttribute('command') === 'close' ? dialog.close() : dialog.showModal();
+  });
+}
+
 // Actions that stay on the page (Refresh now): post in the background, say what happened.
 document.addEventListener('submit', async (e) => {
   const form = e.target.closest('form[data-inline]');
@@ -158,7 +282,12 @@ document.addEventListener('beforetoggle', (e) => {
   const menu = e.target;
   if (!menu.classList?.contains('row-menu') || e.newState !== 'open') return;
   const b = document.querySelector(`[popovertarget="${CSS.escape(menu.id)}"]`).getBoundingClientRect();
-  const below = innerHeight - b.bottom > 120;
+  let below = innerHeight - b.bottom > 120;
+  // A long Lists menu opens on the side with more room and scrolls inside.
+  if (menu.classList.contains('lists-menu')) {
+    below = innerHeight - b.bottom >= Math.min(b.top, 320);
+    menu.style.maxHeight = (below ? innerHeight - b.bottom : b.top) - 12 + 'px';
+  }
   menu.style.left = Math.max(8, b.right - (Number(menu.dataset.width) || 220)) + 'px';
   menu.style.top = below ? b.bottom + 4 + 'px' : 'auto';
   menu.style.bottom = below ? 'auto' : innerHeight - b.top + 4 + 'px';

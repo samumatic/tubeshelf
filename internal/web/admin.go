@@ -86,7 +86,7 @@ func (s *Server) firstRunChecklist(r *http.Request) []checkItem {
 	s.DB.QueryRow(`SELECT count(*) FROM oidc_providers`).Scan(&providers)
 	branded := db.Setting(s.DB, "app_name") != db.Defaults["app_name"] || db.Setting(s.DB, "logo_v") != "" || db.Setting(s.DB, "primary") != ""
 	items := []checkItem{
-		{Label: "Follow your first channels", Hint: "Add them one by one or import your YouTube subscriptions.", URL: "/channels/import", Action: "Import", Done: subs > 0},
+		{Label: "Follow your first channels", Hint: "Add them one by one or import your YouTube subscriptions.", URL: "/library/import", Action: "Import", Done: subs > 0},
 		{Label: "Add the people who will use it", Hint: "Create accounts, turn on sign-up, or connect a login provider.", URL: "/admin/users?add=1#add", Action: "Add user", Done: users > 1 || providers > 0 || db.Setting(s.DB, "public_registration") == "1"},
 		{Label: "Make it yours", Hint: "Name, logo and colour.", URL: "/settings/branding", Action: "Branding", Done: branded},
 	}

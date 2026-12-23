@@ -113,9 +113,9 @@ func (s *Server) Handler() (http.Handler, error) {
 	page("POST /logout", s.logout)
 
 	page("GET /library", s.libraryPage)
-	page("GET /channels", s.channelsPage)
-	page("GET /channels/import", s.importPage)
-	page("GET /lists", s.listsPage)
+	page("GET /library/lists", s.listsPage)
+	page("GET /library/import", s.importPage)
+	page("GET /lists/{id}", s.listPage)
 	page("POST /channels", s.addChannel)
 	page("POST /channels/import", s.importOPML)
 	page("GET /channels/export.opml", s.exportOPML)
@@ -125,6 +125,10 @@ func (s *Server) Handler() (http.Handler, error) {
 	page("POST /lists/{id}/delete", s.deleteList)
 	page("POST /lists/{id}", s.updateList)
 	page("POST /lists/{id}/channels", s.setListChannel)
+	page("POST /lists/{id}/channels/add", s.addListChannels)
+	page("POST /lists/{id}/channels/remove", s.removeListChannel)
+	page("POST /lists/{id}/channels/restore", s.restoreListChannels)
+	page("POST /lists/order", s.orderLists)
 
 	page("GET /settings", s.settingsPage)
 	page("GET /settings/profile", s.accountPage)
@@ -137,10 +141,11 @@ func (s *Server) Handler() (http.Handler, error) {
 	page("POST /account/keys/{id}/delete", s.deleteAPIKey)
 	page("POST /account/danger", s.danger)
 	page("POST /account/unlink", s.unlinkSSO)
-	// The settings pages lived under /account and /admin before the Settings area; keeps bookmarks working.
+	// Old addresses, from before the Settings area and the one Library page; keeps bookmarks working.
 	for from, to := range map[string]string{
 		"/account": "/settings/profile", "/account/preferences": "/settings/preferences", "/account/keys": "/settings/keys",
 		"/admin/sign-in": "/settings/sign-in", "/admin/instance": "/settings/fetching", "/admin/appearance": "/settings/branding",
+		"/channels": "/library", "/lists": "/library/lists", "/channels/import": "/library/import",
 	} {
 		mux.HandleFunc("GET "+from, func(w http.ResponseWriter, r *http.Request) {
 			target := to
@@ -217,13 +222,19 @@ func (s *Server) loadTemplates() error {
 		"card": func(v Video, set map[string]string, ctx ...string) M {
 			return M{"V": v, "Set": set, "Ctx": strings.Join(ctx, "")}
 		},
-		"confirm":     confirmAttrs,
-		"list":        func(items ...string) []string { return items },
-		"split":       strings.Split,
-		"hasPrefix":   strings.HasPrefix,
-		"inc":         func(i int) int { return i + 1 },
-		"linkify":     linkify,
-		"paragraphs":  paragraphs,
+		"confirm":    confirmAttrs,
+		"list":       func(items ...string) []string { return items },
+		"split":      strings.Split,
+		"hasPrefix":  strings.HasPrefix,
+		"inc":        func(i int) int { return i + 1 },
+		"linkify":    linkify,
+		"paragraphs": paragraphs,
+		"listsMenu": func(id, channel string, lists []List, in map[int64]bool) M {
+			return M{"ID": id, "Channel": channel, "Lists": lists, "InList": in}
+		},
+		"listDialog": func(action, title, name, button string) M {
+			return M{"Action": action, "Title": title, "Name": name, "Button": button}
+		},
 		"newProvider": func() auth.Provider { return auth.Provider{} },
 		"prefRow":     func(p pref, vals map[string]string) M { return M{"P": p, "V": vals[p.Key]} },
 	}
@@ -251,7 +262,7 @@ type M = map[string]any
 // click shows the finished page, thumbnails included, and the page fade runs on it as in Pocket ID.
 // Only pages without side effects: the player is left out, it would contact YouTube before play.
 const speculationRules = `{"prerender": [{"eagerness": "moderate", "where": {"href_matches": [
-  "/", "/later", "/history", "/library", "/channels", "/channels/import", "/lists",
+  "/", "/later", "/history", "/library", "/library/lists", "/library/import",
   "/settings", "/settings/profile", "/settings/preferences", "/settings/keys",
   "/settings/sign-in", "/settings/fetching", "/settings/defaults", "/settings/branding", "/admin", "/admin/users"]}}]}`
 

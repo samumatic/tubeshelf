@@ -7,13 +7,7 @@
   </div>
   <div class="row channel-actions">
     {{if and .Subscribed .Lists}}<button type="button" class="button" popovertarget="lists-menu" aria-haspopup="menu" aria-expanded="false">Lists{{template "i-chevron"}}</button>
-    <div class="popmenu row-menu lists-menu" id="lists-menu" data-width="248" popover role="menu" aria-label="Lists with this channel" data-menu-keys>
-      <p class="menu-label">In your lists</p>
-      {{range .Lists}}<form method="post" action="/lists/{{.ID}}/channels" data-toggle="list">
-        <input type="hidden" name="channel" value="{{$.ChannelID}}"><input type="hidden" name="on" value="{{if index $.InList .ID}}0{{else}}1{{end}}">
-        <button role="menuitemcheckbox" aria-checked="{{index $.InList .ID}}"><span>{{.Name}}</span>{{template "i-check"}}</button>
-      </form>{{end}}
-    </div>{{end}}
+    {{template "lists-menu" (listsMenu "lists-menu" .ChannelID .Lists .InList)}}{{end}}
     <a class="button" href="https://www.youtube.com/channel/{{.ChannelID}}" target="_blank" rel="noopener">{{template "i-external"}} Open on YouTube</a>
     {{if .Subscribed}}<form method="post" action="/channels/{{.ChannelID}}/delete"><input type="hidden" name="next" value="/"><button class="button" {{confirm "unsubscribe" (or .ChannelTitle .ChannelID)}}>Unsubscribe</button></form>
     {{else}}<form method="post" action="/channels"><input type="hidden" name="channel" value="{{.ChannelID}}"><button class="button primary">Subscribe</button></form>{{end}}
@@ -71,7 +65,7 @@
   {{if eq .Subs 0}}
     <h2>Your shelf is empty</h2>
     <p>Follow YouTube channels here and their new videos show up in this feed, newest first. You don't need a Google account.</p>
-    <p class="row center"><a class="button primary" href="/channels">Add channels</a><a class="button" href="/channels/import">Import from YouTube</a></p>
+    <p class="row center"><a class="button primary" href="/library">Add channels</a><a class="button" href="/library/import">Import from YouTube</a></p>
   {{else if .Pending}}
     <h2>Fetching videos…</h2>
     <p>{{.Pending}} of {{.Subs}} channels are being fetched for the first time. This page reloads on its own.</p>

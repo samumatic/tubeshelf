@@ -328,7 +328,7 @@ func TestPagesRender(t *testing.T) {
 	a.signUp()
 	pages := map[string]string{
 		"/": "Feed", "/later": "Watch later", "/history": "History", "/library": "Library",
-		"/channels": "Channels", "/lists": "Lists", "/channels/import": "Import &amp; export",
+		"/library/lists": "Library", "/library/import": "Import &amp; export",
 		"/settings": "Settings", "/settings/profile": "Profile &amp; password", "/settings/preferences": "Preferences",
 		"/settings/keys": "API keys", "/admin": "Status", "/admin/users": "Users", "/settings/sign-in": "Sign-in",
 		"/settings/fetching": "Fetching", "/settings/defaults": "Defaults for everyone", "/settings/branding": "Branding",

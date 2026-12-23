@@ -64,7 +64,7 @@ func TestPhoneTabs(t *testing.T) {
 	a.signUp()
 	for path, want := range map[string]string{
 		"/": "/", "/later": "/later", "/history": "/history",
-		"/library": "/library", "/channels": "/library", "/lists": "/library", "/channels/import": "/library",
+		"/library": "/library", "/library/lists": "/library", "/library/import": "/library",
 		"/settings": "", "/settings/preferences": "", "/admin": "", "/admin/users": "",
 	} {
 		_, body := a.get(path)
