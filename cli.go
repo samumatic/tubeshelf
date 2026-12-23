@@ -28,7 +28,7 @@ func oidcToggle(d *sql.DB, args []string, out io.Writer) error {
 	}
 	if on {
 		if providers, _ := auth.Providers(d, true); len(providers) == 0 {
-			return errors.New("cannot enable OIDC-only sign-in without an enabled login provider; add one under Administration first")
+			return errors.New("cannot enable OIDC-only sign-in without an enabled login provider; add one under Settings > Sign-in first")
 		}
 	}
 	v := "0"

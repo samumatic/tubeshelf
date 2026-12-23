@@ -9,7 +9,7 @@
     <h2>Needs attention</h2>
     <ul class="attention">{{range .Failing}}
       <li><span class="attention-dot" aria-hidden="true"></span>
-        <span><strong><a href="/channel/{{.ID}}">{{.Title}}</a> fails to update</strong>
+        <span><strong><a href="/?channel={{.ID}}">{{.Title}}</a> fails to update</strong>
           <small class="hint">{{or .Error "Unknown problem"}} · {{.Fails}} {{if eq .Fails 1}}try{{else}}tries{{end}} · last worked {{if .LastOK}}{{ago .LastOK}}{{else}}never{{end}} · {{.Subscribers}} following</small></span>
         <span class="attention-actions"><form method="post" action="/admin/channels/{{.ID}}/retry"><button class="button small">Retry</button></form>
           <form method="post" action="/admin/channels/{{.ID}}/remove"><button class="button small danger" {{confirm "remove-channel" .Title}}>Remove</button></form></span></li>{{end}}
