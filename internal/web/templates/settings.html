@@ -1,5 +1,5 @@
 {{define "title"}}Settings · {{.Brand.Name}}{{end}}
-{{define "main"}}
+{{define "main"}}{{template "settings-start" .}}
 <h1 class="page-title">Settings</h1>
 <div class="stack">
   <div class="panel">
@@ -21,4 +21,4 @@
   </div>{{end}}
   <p class="muted">TubeShelf {{.Version}}</p>
 </div>
-{{end}}
+{{template "settings-end"}}{{end}}
