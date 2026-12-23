@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -412,9 +413,16 @@ func TestWatchPage(t *testing.T) {
 		`allow="autoplay; encrypted-media"`, // no picture-in-picture, no YouTube fullscreen
 		`data-act="fullscreen"`,
 		`class="up-next"`,
+		`role="tablist"`,
+		`aria-label="Open on YouTube"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("watch page lacks %s", want)
+		}
+	}
+	for _, gone := range []string{`data-act="keys"`, `data-act="youtube"`} {
+		if strings.Contains(body, gone) {
+			t.Errorf("the control bar still has %s", gone)
 		}
 	}
 	if _, body := a.get("/"); strings.Contains(body, `class="preload rail `) {
@@ -423,6 +431,69 @@ func TestWatchPage(t *testing.T) {
 	a.post("/account/preferences", url.Values{"open_on_youtube": {"1"}})
 	if _, body := a.get("/"); !strings.Contains(body, `href="https://www.youtube.com/watch?v=video000001"`) {
 		t.Error("Play videos in YouTube does not link cards to youtube.com")
+	}
+}
+
+func TestWatchTabs(t *testing.T) {
+	a := newApp(t)
+	a.signUp()
+	tab := func(body, name string) (selected, shown bool) {
+		t.Helper()
+		b := regexp.MustCompile(`<button[^>]* id="tab-` + name + `"[^>]*>`).FindString(body)
+		p := regexp.MustCompile(`<div[^>]* id="panel-` + name + `"[^>]*>`).FindString(body)
+		if b == "" || p == "" || !strings.Contains(b, `aria-controls="panel-`+name+`"`) {
+			t.Fatalf("no %s tab: %q %q", name, b, p)
+		}
+		return strings.Contains(b, `aria-selected="true"`), !strings.Contains(p, " hidden")
+	}
+	check := func(open string) {
+		t.Helper()
+		_, body := a.get("/watch/video000001")
+		for _, name := range []string{"next", "comments"} {
+			if selected, shown := tab(body, name); selected != (name == open) || shown != (name == open) {
+				t.Errorf("%s remembered: tab %s selected=%v shown=%v", open, name, selected, shown)
+			}
+		}
+	}
+	check("next")
+	a.post("/account/preferences", url.Values{"watch_tab": {"comments"}})
+	check("comments")
+	a.post("/account/preferences", url.Values{"watch_tab": {"nonsense"}})
+	check("comments")
+	a.post("/account/preferences", url.Values{"watch_tab": {"next"}})
+	check("next")
+}
+
+func TestWatchContinues(t *testing.T) {
+	a := newApp(t)
+	a.signUp()
+	a.post("/lists", url.Values{"name": {"Science"}})
+	var list, channel string
+	if err := a.db.QueryRow(`SELECT id FROM lists`).Scan(&list); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.db.QueryRow(`SELECT channel_id FROM videos WHERE id = 'video000001'`).Scan(&channel); err != nil {
+		t.Fatal(err)
+	}
+	a.db.Exec(`INSERT INTO list_channels (list_id, channel_id) VALUES (?, ?)`, list, channel)
+	a.post("/videos/older000001/later", url.Values{"on": {"1"}})
+	for query, want := range map[string]string{
+		"":                             "Continues your feed",
+		"?from=later":                  "Continues Watch later",
+		"?list=" + list:                "Continues Science",
+		"?list=unknown":                "",
+		"?channel=" + channel:          "Continues Chan A",
+		"?q=o":                         "Continues search",
+		"?channel=" + channel + "&q=o": "Continues search",
+	} {
+		_, body := a.get("/watch/video000001" + query)
+		if want == "" {
+			if !strings.Contains(body, "Nothing up next.") {
+				t.Errorf("%q: no note for an empty Up next", query)
+			}
+		} else if !strings.Contains(body, "<span>"+want+"</span>") {
+			t.Errorf("%q: Up next is not headed %q", query, want)
+		}
 	}
 }
 

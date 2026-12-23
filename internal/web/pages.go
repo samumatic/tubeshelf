@@ -567,6 +567,26 @@ func (s *Server) continueWatching(userID string) []Video {
 	return vids
 }
 
+// continues names what Up next goes on with, for a watch page opened with these feed filters.
+func (s *Server) continues(userID string, q map[string]string) string {
+	if q["q"] != "" {
+		return "search"
+	}
+	if q["channel"] != "" {
+		var title string
+		if s.DB.QueryRow(`SELECT title FROM channels WHERE id = ?`, q["channel"]).Scan(&title); title != "" {
+			return title
+		}
+	} else if q["list"] != "" {
+		for _, l := range s.lists(userID) {
+			if strconv.FormatInt(l.ID, 10) == q["list"] {
+				return l.Name
+			}
+		}
+	}
+	return "your feed"
+}
+
 func (s *Server) watchPage(w http.ResponseWriter, r *http.Request) {
 	u := s.user(r)
 	id := r.PathValue("id")
@@ -594,7 +614,7 @@ func (s *Server) watchPage(w http.ResponseWriter, r *http.Request) {
 	}
 	// Up next continues where the video was opened: Watch later's queue, or the same list, channel or search.
 	var next []Video
-	ctx := ""
+	ctx, continues := "", "Watch later"
 	if r.URL.Query().Get("from") == "later" {
 		ctx = "?from=later"
 		queue, _ := s.laterVideos(u.ID)
@@ -614,10 +634,10 @@ func (s *Server) watchPage(w http.ResponseWriter, r *http.Request) {
 		for _, k := range []string{"list", "channel", "q"} {
 			fq[k] = strings.TrimSpace(r.URL.Query().Get(k))
 		}
-		ctx = watchContext(fq)
+		ctx, continues = watchContext(fq), s.continues(u.ID, fq)
 		next, _, _ = s.feedVideos(u.ID, set, fq, 8)
 	}
-	s.render(w, r, "watch", M{"V": v, "Start": start, "Set": set, "UpNext": next, "Ctx": ctx, "FromLater": ctx == "?from=later",
+	s.render(w, r, "watch", M{"V": v, "Start": start, "Set": set, "UpNext": next, "Continues": continues, "Ctx": ctx, "FromLater": ctx == "?from=later",
 		"Description": description})
 }
 

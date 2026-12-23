@@ -39,6 +39,7 @@ var UserDefaults = map[string]string{
 	"open_on_youtube":  "0",
 	"captions":         "0",        // remembered from the player's captions button
 	"theater":          "0",        // the watch page's large-video mode
+	"watch_tab":        "next",     // next | comments: the panel's tab on the watch page
 	"autoplay_next":    "1",        // play Up next's first video after a countdown
 	"later_autoremove": "0",        // marking a video watched also takes it off Watch later
 	"click_to_load":    "0",        // load the YouTube player only after a click
