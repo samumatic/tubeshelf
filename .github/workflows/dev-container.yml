@@ -1,6 +1,8 @@
 name: Build DEV container
 
 on:
+  push:
+    branches: ["main"]
   workflow_dispatch:
     inputs:
       tag:
@@ -14,6 +16,8 @@ permissions:
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
+  # A push has no inputs, so it always builds the dev tag.
+  TAG: ${{ inputs.tag || 'dev' }}
 
 # A newer dev build fully supersedes an older in-flight one, so it's safe (and
 # preferable) to cancel a stale run rather than let it keep building.
@@ -41,10 +45,10 @@ jobs:
           context: .
           push: true
           tags: |
-            ${{ env.IMAGE }}:${{ github.event.inputs.tag }}
+            ${{ env.IMAGE }}:${{ env.TAG }}
           provenance: false
           build-args: |
-            BUILD_CHANNEL=${{ github.event.inputs.tag }}
+            BUILD_CHANNEL=${{ env.TAG }}
             BUILD_COMMIT=${{ github.sha }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
