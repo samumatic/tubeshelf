@@ -274,12 +274,14 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .tip kbd { min-width: 0; height: auto; margin-left: 6px; padding: 0; background: none; box-shadow: none; color: inherit; font: inherit; opacity: 0.6; }
 
 /* ---------- Popover menus (account, appearance) ---------- */
-.popmenu { position: fixed; inset: auto; margin: 0; width: 240px; padding: 4px; overflow: visible; border: 1px solid color-mix(in oklab, var(--fg) 10%, transparent); border-radius: var(--radius-md);
-  background: var(--surface-raised); backdrop-filter: blur(40px) saturate(1.5); color: var(--fg); box-shadow: var(--elevation-popover);
+/* The look of @pocket-id/ui 0.2.1's dropdown menu: 36px rows of control text, caption labels.
+   Its surface is see-through; here it stays opaque, so text behind the menu never shows through. */
+.popmenu { position: fixed; inset: auto; margin: 0; width: 240px; padding: 4px; overflow: visible; border: 1px solid color-mix(in oklab, var(--fg) 8%, transparent); border-radius: var(--radius-md);
+  background: var(--surface-raised); color: var(--fg); box-shadow: var(--elevation-popover);
   opacity: 0; scale: var(--pop-scale); transition: opacity var(--dur-fast) var(--ease-in), scale var(--dur-fast) var(--ease-in), overlay var(--dur-fast) allow-discrete, display var(--dur-fast) allow-discrete; }
 .popmenu:popover-open { opacity: 1; scale: 1; transition-duration: var(--dur-base); transition-timing-function: var(--ease-out); }
 @starting-style { .popmenu:popover-open { opacity: 0; scale: var(--pop-scale); } }
-.account-menu { position-anchor: --account; position-area: top span-right; margin-bottom: 6px; transform-origin: bottom left; }
+.account-menu { position-anchor: --account; position-area: top span-right; max-height: calc(100% - 12px); margin-bottom: 6px; overflow: hidden auto; transform-origin: bottom left; }
 .theme-menu { width: 200px; position-anchor: --appearance; position-area: right span-bottom; margin: -4px 0 0 6px; transform-origin: top left; position-try-fallbacks: flip-inline, flip-block; }
 @supports not (position-area: top) {
   .account-menu { left: 16px; bottom: 64px; }
@@ -287,12 +289,14 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 }
 .popmenu form { display: contents; }
 .popmenu :is(a, button) { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--fg);
-  font: inherit; font-size: 0.9375rem; text-align: left; cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out); }
+  font: inherit; font-size: 0.875rem; line-height: 1.25rem; text-align: left; cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out); }
 .popmenu :is(a, button):hover, .popmenu .has-sub[aria-expanded="true"] { background: color-mix(in oklab, var(--fg) 6%, transparent); }
 .popmenu :is(a, button):focus-visible { outline: none; background: var(--fill-selected); }
 .popmenu a[aria-current] { background: var(--fill-selected); }
 .popmenu svg { width: 16px; height: 16px; flex: none; color: var(--fg-muted); }
 .popmenu hr { height: 1px; margin: 4px -4px; border: 0; background: var(--border); }
+.menu-label { margin: 0; padding: 8px 10px 4px; font-size: 0.8125rem; line-height: 1.125rem; font-weight: 500; color: var(--fg-muted); }
+.menu-admin { display: none; }
 .menu-head { display: flex; align-items: center; gap: 12px; padding: 8px; }
 .menu-head .avatar { width: 40px; height: 40px; font-size: 0.9375rem; }
 .menu-head > span { display: grid; min-width: 0; }
@@ -785,6 +789,9 @@ dialog.palette[open]::backdrop { opacity: 1; transition-duration: var(--dur-slow
   /* Touch-sized rail on tablets: 44px targets. */
   .sidebar { padding-inline: var(--s2); }
   .nav-item { height: 44px; padding-left: 13.5px; }
+  /* The rail shows icons only: list rows have none, and the alert dot moves onto its icon's corner. */
+  .nav-sub { display: none; }
+  .nav-item .nav-dot { position: absolute; top: 10px; left: 26px; }
   .brand-row { height: 100px; padding-left: 9px; }
   .sidebar .brand { margin-bottom: 52px; }
   .brand-row > .icon-button, .rail-avatar { width: 44px; height: 44px; }
@@ -802,6 +809,8 @@ dialog.palette[open]::backdrop { opacity: 1; transition-duration: var(--dur-slow
   :root.rail .nav-heading:first-child { height: 0; }
   :root.rail .nav-heading::after { opacity: 1; transition: opacity var(--dur-base) var(--ease-out) var(--dur-fast); }
   :root.rail .nav-item { padding-left: 9.5px; color: transparent; transition: color var(--dur-fast) var(--ease-out), padding var(--dur-slow) var(--ease-out); }
+  :root.rail .nav-sub { display: none; }
+  :root.rail .nav-item .nav-dot { position: absolute; top: 6px; left: 22px; }
   :root.rail .foot-slot { height: 42px; }
   :root.rail .rail-avatar { opacity: 1; visibility: visible; transition: opacity var(--dur-base) var(--ease-out) var(--dur-fast), visibility 0s linear var(--dur-fast), background-color var(--dur-fast) var(--ease-out); }
   :root.rail .account-button { margin-right: 0; padding-inline: 0; opacity: 0; visibility: hidden; transition: opacity var(--dur-fast) var(--ease-out), visibility 0s linear var(--dur-fast); }
@@ -822,7 +831,9 @@ dialog.palette[open]::backdrop { opacity: 1; transition-duration: var(--dur-slow
   .page-head .eyebrow, .page-feed .page-head > form.search { display: none; }
   .phone-bar { position: sticky; top: 0; z-index: var(--z-bar); display: flex; align-items: center; justify-content: space-between; gap: var(--s3); height: 52px; padding: 0 var(--s4); background: var(--sidebar); view-transition-name: phone-bar; }
   .phone-bar .avatar { width: 32px; height: 32px; font-size: 0.75rem; background: var(--primary); color: var(--primary-fg); }
-  .phone-bar .me { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -6px; padding: 0; border: 0; border-radius: 50%; background: none; anchor-name: --me; }
+  .phone-bar .me { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -6px; padding: 0; border: 0; border-radius: 50%; background: none; anchor-name: --me; position: relative; }
+  .phone-bar .me .nav-dot { position: absolute; top: 6px; right: 6px; box-shadow: 0 0 0 2px var(--sidebar); }
+  .menu-admin { display: block; }
   .account-menu { position-anchor: --me; position-area: bottom span-left; margin: 4px 0 0; transform-origin: top right; }
   .theme-menu { position-area: bottom span-left; margin: 4px 0 0; transform-origin: top right; }
   @supports not (position-area: top) { .account-menu, .theme-menu { left: auto; right: 12px; top: 56px; bottom: auto; } }
@@ -1009,7 +1020,6 @@ html.text-larger .videos { grid-template-columns: repeat(auto-fill, minmax(320px
   .settings-back:hover { color: var(--fg); }
   .settings-body > .eyebrow { display: none; }
 }
-.nav-item.nav-end { margin-top: auto; }
 .hub-text { display: grid; }
 .hub-text small { color: var(--fg-muted); font-size: 0.8125rem; line-height: 1.125rem; font-weight: 400; }
 .hub a:has(.hub-text) { padding-block: var(--s2); }

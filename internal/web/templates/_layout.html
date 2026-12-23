@@ -33,9 +33,8 @@
       {{range .NavLists}}<a class="nav-item nav-sub" href="/?list={{.ID}}" {{if and (eq $.Page "feed") (eq (print .ID) (print $.ListID))}}aria-current="page"{{end}}>{{.Name}}<small>{{.Channels}}</small></a>{{end}}
       <a class="nav-item" data-tip="Import &amp; export" href="/channels/import" {{if eq .Page "import"}}aria-current="page"{{end}}>{{template "i-import"}}Import &amp; export</a>
       {{if .User.IsAdmin}}<h2 class="nav-heading">Administration</h2>
-      <a class="nav-item" data-tip="Status" href="/admin" {{if eq .Page "admin"}}aria-current="page"{{end}}>{{template "i-pulse"}}Status{{if .AdminAlert}}<span class="nav-dot" title="{{.AdminAlert}} channels keep failing"><span class="sr">, {{.AdminAlert}} channels keep failing</span></span>{{end}}</a>
+      <a class="nav-item" data-tip="Status" href="/admin" {{if eq .Page "admin"}}aria-current="page"{{end}}>{{template "i-pulse"}}Status{{template "alert-dot" .}}</a>
       <a class="nav-item" data-tip="Users" href="/admin/users" {{if eq .Page "admin-users" "admin-user"}}aria-current="page"{{end}}>{{template "i-users"}}Users</a>{{end}}
-      <a class="nav-item nav-end" data-tip="Settings" href="/settings/preferences" {{if hasPrefix .Page "settings"}}aria-current="page"{{end}}>{{template "i-settings"}}Settings</a>
     </nav>
     <div class="sidebar-foot">
       <div class="foot-slot">
@@ -54,7 +53,7 @@
   <div class="content">
     <header class="phone-bar">
       <a class="brand" href="/">{{template "logo" .}}{{.Brand.Name}}</a>
-      <button type="button" class="me" popovertarget="account-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Account menu"><span class="avatar" data-initial="{{initial (or .User.Name .User.Email)}}"></span></button>
+      <button type="button" class="me" popovertarget="account-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Account menu{{if .AdminAlert}}, {{.AdminAlert}} channels keep failing{{end}}"><span class="avatar" data-initial="{{initial (or .User.Name .User.Email)}}"></span>{{if .AdminAlert}}<span class="nav-dot"></span>{{end}}</button>
     </header>
     <main id="main">
       {{if .Err}}<p class="flash error" role="alert">{{.Err}}</p>{{end}}
@@ -66,7 +65,7 @@
     <a href="/" {{if eq .Page "feed"}}aria-current="page"{{end}}>{{template "i-feed"}}Feed</a>
     <a href="/later" {{if eq .Page "later"}}aria-current="page"{{end}}>{{template "i-clock"}}Later</a>
     <a href="/history" {{if eq .Page "history"}}aria-current="page"{{end}}>{{template "i-history"}}History</a>
-    <a href="/library" {{if or (eq .Page "library" "channels" "lists" "import" "admin" "admin-users" "admin-user") (hasPrefix .Page "settings")}}aria-current="page"{{end}}>{{template "i-library"}}Library</a>
+    <a href="/library" {{if eq .Page "library" "channels" "lists" "import"}}aria-current="page"{{end}}>{{template "i-library"}}Library</a>
   </nav>
   <button type="button" class="phone-search" data-palette aria-label="Search and jump">{{template "i-search"}}</button>
   <div class="popmenu account-menu" id="account-menu" popover role="menu" aria-label="Account">
@@ -74,7 +73,14 @@
     <hr>
     <a role="menuitem" href="/settings/profile" {{if eq .Page "settings-profile"}}aria-current="page"{{end}}>{{template "i-user"}}Profile</a>
     <a role="menuitem" href="/settings" {{if and (hasPrefix .Page "settings") (ne .Page "settings-profile")}}aria-current="page"{{end}}>{{template "i-settings"}}Settings</a>
-    {{if .User.IsAdmin}}<a role="menuitem" href="/admin" {{if hasPrefix .Page "admin"}}aria-current="page"{{end}}>{{template "i-pulse"}}Status</a>{{end}}
+    {{/* Phones have no sidebar, so its Administration group lives here (app.css hides it from 640px). */}}
+    {{if .User.IsAdmin}}<div class="menu-admin" role="group" aria-labelledby="menu-admin-label">
+      <hr>
+      <p class="menu-label" id="menu-admin-label">Administration</p>
+      <a role="menuitem" href="/admin" {{if eq .Page "admin"}}aria-current="page"{{end}}>{{template "i-pulse"}}Status{{template "alert-dot" .}}</a>
+      <a role="menuitem" href="/admin/users" {{if eq .Page "admin-users" "admin-user"}}aria-current="page"{{end}}>{{template "i-users"}}Users</a>
+      <hr>
+    </div>{{end}}
     <button type="button" role="menuitem" class="keys-item" data-show-keys>{{template "i-keyboard"}}Keyboard shortcuts<kbd>?</kbd></button>
     <button type="button" role="menuitem" class="has-sub" popovertarget="theme-menu" popovertargetaction="show" aria-haspopup="menu" aria-expanded="false">{{template "i-theme"}}<span>Appearance<small>{{.Set.theme}}</small></span>{{template "i-chevron"}}</button>
     <div class="popmenu theme-menu" id="theme-menu" popover role="menu" aria-label="Appearance">
@@ -145,6 +151,9 @@
 {{end}}
 </body>
 </html>{{end}}
+
+{{/* Next to Status while channels keep failing. AdminAlert is only set for admins. */}}
+{{define "alert-dot"}}{{if .AdminAlert}}<span class="nav-dot" title="{{.AdminAlert}} channels keep failing"><span class="sr">, {{.AdminAlert}} channels keep failing</span></span>{{end}}{{end}}
 
 {{define "i-search"}}<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>{{end}}
 {{define "i-feed"}}<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9.500 4.500 2.500-4.500 2.500z"/></svg>{{end}}
@@ -229,8 +238,8 @@
     <a href="/settings/branding" {{if eq .Page "settings-branding"}}aria-current="page"{{end}}>Branding</a>{{end}}
   </nav>
   <div class="settings-body">
-    <a class="settings-back" href="/settings">{{template "i-back-arrow"}}Settings</a>
-    <p class="eyebrow">{{if eq .Page "settings-signin" "settings-fetching" "settings-defaults" "settings-branding"}}Settings · This server{{else}}Settings{{end}}</p>
+    {{if ne .Page "settings"}}<a class="settings-back" href="/settings">{{template "i-back-arrow"}}Settings</a>
+    <p class="eyebrow">{{if eq .Page "settings-signin" "settings-fetching" "settings-defaults" "settings-branding"}}Settings · This server{{else}}Settings{{end}}</p>{{end}}
 {{end}}
 {{define "settings-end"}}  </div>
 </div>{{end}}

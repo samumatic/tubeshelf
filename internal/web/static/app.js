@@ -385,7 +385,7 @@ if (accountMenu) {
       if (open && menu === accountMenu) items(menu)[0]?.focus();
     });
     menu.addEventListener('keydown', (e) => {
-      const list = items(menu);
+      const list = items(menu).filter((el) => el.checkVisibility()); // some items show only on phones or with a mouse
       const i = list.indexOf(document.activeElement);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') list.at((i + (e.key === 'ArrowDown' ? 1 : -1)) % list.length)?.focus();
       else if ((e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') && document.activeElement === sub) { show(themeMenu); items(themeMenu)[0].focus(); }
