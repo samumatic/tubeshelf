@@ -1,0 +1,31 @@
+{{/* The Library page's head: its title, import and export, and the tabs. Wants .Total (channels) and .Lists. */}}
+{{define "library-head"}}<div class="page-head">
+  <h1 class="page-title">Library</h1>
+  <div class="row"><a class="button" href="/library/import">{{template "i-import"}} Import…</a><a class="button" href="/channels/export.opml" download>Export OPML</a></div>
+</div>
+<nav class="library-tabs" aria-label="Library">
+  <a href="/library" {{if eq .Page "library"}}aria-current="page"{{end}}>Channels <small>{{.Total}}</small></a>
+  <a href="/library/lists" {{if eq .Page "lists"}}aria-current="page"{{end}}>Lists <small>{{len .Lists}}</small></a>
+</nav>{{end}}
+
+{{/* A channel's Lists menu: one toggle for each list, saved in place by app.js. */}}
+{{define "lists-menu"}}<div class="popmenu row-menu lists-menu" id="{{.ID}}" data-width="248" popover role="menu" aria-label="Lists with this channel" data-menu-keys>
+      <p class="menu-label">In your lists</p>
+      {{range .Lists}}<form method="post" action="/lists/{{.ID}}/channels" data-toggle="list">
+        <input type="hidden" name="channel" value="{{$.Channel}}"><input type="hidden" name="on" value="{{if index $.InList .ID}}0{{else}}1{{end}}">
+        <button role="menuitemcheckbox" aria-checked="{{index $.InList .ID}}"><span>{{.Name}}</span>{{template "i-check"}}</button>
+      </form>{{end}}
+    </div>{{end}}
+
+{{/* The dialog that asks for a list's name, for a new list and for Rename. */}}
+{{define "list-dialog"}}<dialog class="confirm-dialog" id="list-dialog" aria-labelledby="list-dialog-title">
+  <form method="post" action="{{.Action}}">
+    <h2 id="list-dialog-title">{{.Title}}</h2>
+    {{if .Name}}<input type="hidden" name="action" value="rename">{{end}}
+    <label class="name-field"><span>Name</span><input name="name" value="{{.Name}}" placeholder="Music, Cooking or Kids" maxlength="60" required autofocus autocomplete="off"></label>
+    <div class="confirm-buttons"><button type="button" class="button" commandfor="list-dialog" command="close">Cancel</button><button class="button primary">{{.Button}}</button></div>
+  </form>
+</dialog>{{end}}
+
+{{define "i-grip"}}<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>{{end}}
+{{define "channel-avatar"}}<span class="avatar" data-initial="{{initial .Title}}">{{if .HasAvatar}}<img src="/avatar/{{.ID}}" alt="" loading="lazy" width="36" height="36">{{end}}</span>{{end}}

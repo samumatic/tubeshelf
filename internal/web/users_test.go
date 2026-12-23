@@ -92,7 +92,7 @@ func TestRefreshChannelButton(t *testing.T) {
 	a := newApp(t)
 	a.signUp()
 	a.db.Exec(`UPDATE channels SET next_fetch_at = 999999999999`)
-	if _, body := a.get("/channels"); !strings.Contains(body, `action="/channels/`+chanA+`/refresh"`) {
+	if _, body := a.get("/library"); !strings.Contains(body, `action="/channels/`+chanA+`/refresh"`) {
 		t.Fatal("no refresh action on the channels page")
 	}
 	if code, _ := a.post("/channels/"+chanA+"/refresh", nil); code != 200 {

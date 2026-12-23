@@ -36,6 +36,7 @@ type ChannelRow struct {
 	Videos      int
 	HasAvatar   bool
 	InList      map[int64]bool
+	Lists       string // their names, for display
 }
 
 func (s *Server) userChannels(userID string) ([]ChannelRow, error) {
@@ -75,30 +76,6 @@ func (s *Server) userChannels(userID string) ([]ChannelRow, error) {
 	return out, nil
 }
 
-func (s *Server) channelsPage(w http.ResponseWriter, r *http.Request) {
-	u := s.user(r)
-	chans, err := s.userChannels(u.ID)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	sort := r.URL.Query().Get("sort")
-	switch sort {
-	case "videos":
-		slices.SortStableFunc(chans, func(a, b ChannelRow) int { return cmp.Compare(b.Videos, a.Videos) })
-	case "updated":
-		slices.SortStableFunc(chans, func(a, b ChannelRow) int { return cmp.Compare(b.LastSuccess, a.LastSuccess) })
-	default:
-		sort = "name"
-	}
-	s.render(w, r, "channels", M{"Channels": chans, "Lists": s.lists(u.ID), "Suggestions": s.suggestions(u.ID, 12),
-		"Typed": r.URL.Query().Get("typed"), "Sort": sort})
-}
-
-func (s *Server) listsPage(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, "lists", M{"Lists": s.lists(s.user(r).ID)})
-}
-
 func (s *Server) importPage(w http.ResponseWriter, r *http.Request) {
 	var failed []string
 	// Only a list this server wrote: a crafted link cannot put names on the page.
@@ -111,10 +88,6 @@ func (s *Server) importPage(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, "import", data)
 }
-
-// libraryPage is the phone's way into the Library and Administration pages,
-// which the sidebar shows on wider screens.
-func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) { s.render(w, r, "library", nil) }
 
 // subscribe stores the channel if new and subscribes the user. It reports
 // whether the subscription was new.
@@ -154,7 +127,7 @@ func (s *Server) unsubscribe(userID, channelID string) error {
 func (s *Server) addChannel(w http.ResponseWriter, r *http.Request) {
 	input := strings.TrimSpace(r.FormValue("channel"))
 	if input == "" {
-		fail(w, r, "/channels", errors.New("Type a channel's name, @handle or YouTube link"))
+		fail(w, r, "/library", errors.New("Type a channel's name, @handle or YouTube link"))
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
@@ -162,20 +135,20 @@ func (s *Server) addChannel(w http.ResponseWriter, r *http.Request) {
 	ch, err := s.resolveChannel(ctx, input)
 	if err != nil {
 		slog.Info("subscribe: channel not found", "input", input, "err", err)
-		failKeep(w, r, "/channels", fmt.Errorf("Couldn't find a YouTube channel for “%s”. Paste the channel's link (youtube.com/@name) or its @handle", input), input)
+		failKeep(w, r, "/library", fmt.Errorf("Couldn't find a YouTube channel for “%s”. Paste the channel's link (youtube.com/@name) or its @handle", input), input)
 		return
 	}
 	added, err := s.subscribe(s.user(r).ID, *ch)
 	if err != nil {
-		fail(w, r, "/channels", err)
+		fail(w, r, "/library", err)
 		return
 	}
 	s.Fetcher.Wake()
 	if !added {
-		okThen(w, r, "/channels", "You already follow "+ch.Title+".", "/?channel="+ch.ID, "Open channel")
+		okThen(w, r, "/library", "You already follow "+ch.Title+".", "/?channel="+ch.ID, "Open channel")
 		return
 	}
-	okThen(w, r, "/channels", "Subscribed to "+ch.Title+". New videos show up in your feed.", "/", "Open the feed")
+	okThen(w, r, "/library", "Subscribed to "+ch.Title+". New videos show up in your feed.", "/", "Open the feed")
 }
 
 // resolveChannel finds a channel from what someone typed: a link, an @handle
@@ -221,11 +194,11 @@ func (s *Server) deleteChannel(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	title := id
 	s.DB.QueryRow(`SELECT title FROM channels WHERE id = ? AND title != ''`, id).Scan(&title)
-	if !s.confirmed(w, r, "/channels", "unsubscribe", title) {
+	if !s.confirmed(w, r, "/library", "unsubscribe", title) {
 		return
 	}
 	if err := s.unsubscribe(s.user(r).ID, id); err != nil {
-		fail(w, r, "/channels", err)
+		fail(w, r, "/library", err)
 		return
 	}
 	// From the channel's own page, whose feed is now empty, go back to the feed.
@@ -233,7 +206,7 @@ func (s *Server) deleteChannel(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/?"+signFlash(url.Values{"msg": {"Unsubscribed"}}).Encode(), http.StatusSeeOther)
 		return
 	}
-	ok(w, r, "/channels", "Unsubscribed")
+	ok(w, r, "/library", "Unsubscribed")
 }
 
 // refreshChannel fetches a followed channel now, reading its Videos tab again
@@ -247,7 +220,7 @@ func (s *Server) refreshChannel(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "You don't follow that channel."})
 			return
 		}
-		fail(w, r, "/channels", errors.New("You don't follow that channel"))
+		fail(w, r, "/library", errors.New("You don't follow that channel"))
 		return
 	}
 	s.Fetcher.Rescrape(id)
@@ -256,21 +229,22 @@ func (s *Server) refreshChannel(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"message": msg})
 		return
 	}
-	ok(w, r, "/channels", msg)
+	ok(w, r, "/library", msg)
 }
 
 func (s *Server) addList(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.FormValue("name"))
 	if name == "" || len(name) > 60 {
-		fail(w, r, "/lists", errors.New("A list name needs 1 to 60 characters"))
+		fail(w, r, "/library/lists", errors.New("A list name needs 1 to 60 characters"))
 		return
 	}
-	if _, err := s.DB.Exec(`INSERT INTO lists (user_id, name, position) VALUES (?, ?,
-		(SELECT coalesce(max(position), 0) + 1 FROM lists WHERE user_id = ?))`, s.user(r).ID, name, s.user(r).ID); err != nil {
-		fail(w, r, "/lists", fmt.Errorf("You already have a list called “%s”", name))
+	var id int64
+	if err := s.DB.QueryRow(`INSERT INTO lists (user_id, name, position) VALUES (?, ?,
+		(SELECT coalesce(max(position), 0) + 1 FROM lists WHERE user_id = ?)) RETURNING id`, s.user(r).ID, name, s.user(r).ID).Scan(&id); err != nil {
+		fail(w, r, "/library/lists", fmt.Errorf("You already have a list called “%s”", name))
 		return
 	}
-	okThen(w, r, "/lists", "Created “"+name+"”. Now pick its channels with the list buttons on Channels.", "/channels", "Open Channels")
+	toPage(w, r, listURL(id), "Created “"+name+"”. Now add its channels.")
 }
 
 // renameList also moves a list up or down: lists keep the order their owner gives them.
@@ -281,14 +255,14 @@ func (s *Server) updateList(w http.ResponseWriter, r *http.Request) {
 	case "rename":
 		name := strings.TrimSpace(r.FormValue("name"))
 		if name == "" || len(name) > 60 {
-			fail(w, r, "/lists", errors.New("a list name needs 1 to 60 characters"))
+			fail(w, r, "/library/lists", errors.New("a list name needs 1 to 60 characters"))
 			return
 		}
 		if _, err := s.DB.Exec(`UPDATE lists SET name = ? WHERE id = ? AND user_id = ?`, name, id, u.ID); err != nil {
-			fail(w, r, "/lists", fmt.Errorf("you already have a list called “%s”", name))
+			fail(w, r, "/library/lists", fmt.Errorf("you already have a list called “%s”", name))
 			return
 		}
-		ok(w, r, "/lists", "Renamed to “"+name+"”.")
+		ok(w, r, "/lists/"+id, "Renamed to “"+name+"”.")
 	case "up", "down":
 		lists := s.lists(u.ID)
 		i := slices.IndexFunc(lists, func(l List) bool { return fmt.Sprint(l.ID) == id })
@@ -301,10 +275,11 @@ func (s *Server) updateList(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		lists[i], lists[j] = lists[j], lists[i]
-		for pos, l := range lists {
-			s.DB.Exec(`UPDATE lists SET position = ? WHERE id = ?`, pos+1, l.ID)
+		if err := s.saveListOrder(lists); err != nil {
+			fail(w, r, "/library/lists", err)
+			return
 		}
-		http.Redirect(w, r, "/lists", http.StatusSeeOther)
+		http.Redirect(w, r, "/library/lists", http.StatusSeeOther)
 	default:
 		http.Error(w, "unknown action", http.StatusBadRequest)
 	}
@@ -314,14 +289,14 @@ func (s *Server) deleteList(w http.ResponseWriter, r *http.Request) {
 	id, u := r.PathValue("id"), s.user(r)
 	var name string
 	if s.DB.QueryRow(`SELECT name FROM lists WHERE id = ? AND user_id = ?`, id, u.ID).Scan(&name) != nil {
-		fail(w, r, "/lists", errors.New("that list no longer exists"))
+		fail(w, r, "/library/lists", errors.New("that list no longer exists"))
 		return
 	}
-	if !s.confirmed(w, r, "/lists", "delete-list", name) {
+	if !s.confirmed(w, r, "/library/lists", "delete-list", name) {
 		return
 	}
 	s.DB.Exec(`DELETE FROM lists WHERE id = ? AND user_id = ?`, id, u.ID)
-	ok(w, r, "/lists", "List deleted. Its channels stay subscribed.")
+	toPage(w, r, "/library/lists", "List deleted. Its channels stay subscribed.")
 }
 
 func (s *Server) setListChannel(w http.ResponseWriter, r *http.Request) {
@@ -453,18 +428,18 @@ func (s *Server) importOPML(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxImportBytes)
 	file, _, err := r.FormFile("file")
 	if err != nil {
-		fail(w, r, "/channels/import", errors.New("choose a file to import (2 MB at most)"))
+		fail(w, r, "/library/import", errors.New("choose a file to import (2 MB at most)"))
 		return
 	}
 	defer file.Close()
 	data, _ := io.ReadAll(file)
 	if len(bytes.TrimSpace(data)) == 0 {
-		fail(w, r, "/channels/import", errors.New("that file is empty; export your subscriptions again and choose the new file"))
+		fail(w, r, "/library/import", errors.New("that file is empty; export your subscriptions again and choose the new file"))
 		return
 	}
 	items, err := parseImport(data)
 	if err != nil {
-		fail(w, r, "/channels/import", err)
+		fail(w, r, "/library/import", err)
 		return
 	}
 	added, failed := 0, 0
@@ -526,7 +501,7 @@ func (s *Server) importOPML(w http.ResponseWriter, r *http.Request) {
 		q.Set("failed", strings.Join(failedNames, "\n"))
 		q.Set("failedn", fmt.Sprint(failed))
 	}
-	http.Redirect(w, r, "/channels/import?"+signFlash(q).Encode(), http.StatusSeeOther)
+	http.Redirect(w, r, "/library/import?"+signFlash(q).Encode(), http.StatusSeeOther)
 }
 
 func feedURL(id string) string { return "https://www.youtube.com/feeds/videos.xml?channel_id=" + id }

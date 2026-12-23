@@ -45,7 +45,7 @@ func TestImportFailedListCannotBeSpoofed(t *testing.T) {
 	a := newApp(t)
 	a.signUp()
 	q := url.Values{"failed": {"Your account is locked, call 555-0100"}, "failedn": {"1"}}
-	if _, body := a.get("/channels/import?" + q.Encode()); strings.Contains(body, "555-0100") {
+	if _, body := a.get("/library/import?" + q.Encode()); strings.Contains(body, "555-0100") {
 		t.Error("a crafted link puts text on the import page")
 	}
 	// The list the server writes after an import still shows.

@@ -1,14 +1,63 @@
-{{define "title"}}Library · {{.Brand.Name}}{{end}}
+{{define "title"}}Channels · {{.Brand.Name}}{{end}}
 {{define "main"}}
-<p class="eyebrow">Your shelf</p>
-<h1 class="page-title">Library</h1>
-<div class="stack">
-  <div class="panel">
-    <ul class="hub">
-      <li><a href="/channels">{{template "i-channels"}}Channels<span>{{template "i-chevron"}}</span></a></li>
-      <li><a href="/lists">{{template "i-list"}}Lists<span>{{template "i-chevron"}}</span></a></li>
-      <li><a href="/channels/import">{{template "i-import"}}Import &amp; export<span>{{template "i-chevron"}}</span></a></li>
-    </ul>
-  </div>
+{{template "library-head" .}}
+<div class="panels">
+  <form class="panel" method="post" action="/channels">
+    <h2>Add a channel</h2>
+    <label for="channel">Channel name, @handle or YouTube link</label>
+    <div class="row"><input id="channel" name="channel" value="{{.Typed}}" placeholder="Veritasium, @veritasium or youtube.com/@veritasium" required autocomplete="off"><button class="button primary">Subscribe</button></div>
+    <p class="hint">Following many channels on YouTube? <a class="text-link" href="/library/import">Import them all at once</a>.</p>
+  </form>
 </div>
+{{if .Suggestions}}
+<section class="suggestions" aria-labelledby="suggest-head">
+  <h2 id="suggest-head" class="section-title">Others here follow</h2>
+  <ul class="suggest-list">{{range .Suggestions}}
+    <li><form method="post" action="/channels"><input type="hidden" name="channel" value="{{.ID}}">
+      <a class="channel" href="/?channel={{.ID}}" title="{{.Title}}">{{template "channel-avatar" .}}<span>{{.Title}}</span></a>
+      <button class="button small" aria-label="Subscribe to {{.Title}}">{{template "i-plus"}} Subscribe</button></form></li>{{end}}
+  </ul>
+</section>
+{{end}}
+{{if .Total}}
+<div class="table-tools">
+  <h2 class="section-title">You follow</h2>
+  <span class="row">
+  {{if gt (len .Channels) 8}}<input type="search" class="filter-input" placeholder="Filter channels" aria-label="Filter channels" data-filter-rows="#channel-rows">{{end}}
+  {{if .Lists}}<button type="button" class="button small view-button" popovertarget="list-filter" aria-haspopup="menu" aria-expanded="false"><span class="sr">Show channels in: </span><span class="filter-name">{{or .FilterName "All channels"}}</span>{{template "i-chevron"}}</button>
+  <div class="popmenu row-menu lists-menu" id="list-filter" data-width="248" popover role="menu" aria-label="Show channels in" data-menu-keys>
+    <a role="menuitemradio" aria-checked="{{eq .Filter ""}}" href="{{query .Q "list" ""}}"><span>All channels</span>{{template "i-check"}}</a>
+    <a role="menuitemradio" aria-checked="{{eq .Filter "none"}}" href="{{query .Q "list" "none"}}"><span>In no list</span>{{template "i-check"}}</a>
+    <hr>{{range .Lists}}
+    <a role="menuitemradio" aria-checked="{{eq $.Filter (print .ID)}}" href="{{query $.Q "list" (print .ID)}}"><span>{{.Name}}</span>{{template "i-check"}}</a>{{end}}
+  </div>{{end}}
+  {{if gt .Total 1}}<span class="segmented" role="group" aria-label="Sort channels">
+    <a href="{{query .Q "sort" "name"}}"{{if eq .Sort "name"}} aria-current="true"{{end}}>A–Z</a><a href="{{query .Q "sort" "videos"}}"{{if eq .Sort "videos"}} aria-current="true"{{end}}>Most videos</a><a href="{{query .Q "sort" "updated"}}"{{if eq .Sort "updated"}} aria-current="true"{{end}}>Updated</a>
+  </span>{{end}}
+  </span>
+</div>
+{{if .Channels}}
+<table class="table channel-table">
+  <thead><tr><th>Channel</th><th class="num">Videos</th><th>Updated</th>{{if .Lists}}<th>Lists</th>{{end}}<th><span class="sr">Actions</span></th></tr></thead>
+  <tbody id="channel-rows">{{range .Channels}}
+    <tr data-filter-text="{{.Title}}">
+      <td class="name"><a class="channel" href="/?channel={{.ID}}">{{template "channel-avatar" .}}<span>{{.Title}}</span></a></td>
+      <td class="num">{{.Videos}}</td>
+      <td class="updated{{if .LastError}} failed{{end}}">{{if .LastError}}<span class="bad">Can't update: {{.LastError}}</span>{{else if .LastSuccess}}{{ago .LastSuccess}}{{else}}Waiting for the first update{{end}}</td>
+      {{if $.Lists}}<td class="in-lists" data-lists><button type="button" class="lists-button" popovertarget="lists-{{.ID}}" aria-haspopup="menu" aria-expanded="false" title="{{.Lists}}"><span class="sr">Lists with {{.Title}}: </span><span class="names{{if not .Lists}} none{{end}}">{{or .Lists "Add to list"}}</span>{{template "i-chevron"}}</button>
+        {{template "lists-menu" (listsMenu (print "lists-" .ID) .ID $.Lists .InList)}}</td>{{end}}
+      <td class="end"><button type="button" class="icon-button" popovertarget="cm-{{.ID}}" aria-haspopup="menu" aria-label="More for {{.Title}}">{{template "i-more"}}</button>
+        <div class="popmenu row-menu" id="cm-{{.ID}}" popover role="menu" aria-label="{{.Title}}">
+          <form method="post" action="/channels/{{.ID}}/refresh" data-inline><button role="menuitem">{{template "i-refresh"}}Refresh now</button></form>
+          <form method="post" action="/channels/{{.ID}}/delete"><button role="menuitem" class="danger" {{confirm "unsubscribe" .Title}}>{{template "i-logout"}}Unsubscribe</button></form>
+        </div></td>
+    </tr>{{end}}
+  </tbody>
+</table>
+{{else}}
+<div class="empty">{{if eq .Filter "none"}}<h2>Every channel is in a list</h2>{{else}}<h2>No channels in “{{.FilterName}}”</h2><p><a class="text-link" href="/lists/{{.Filter}}">Add some on the list's page</a>.</p>{{end}}<a class="button" href="{{query .Q "list" ""}}">Show all channels</a></div>
+{{end}}
+{{else}}
+<div class="empty"><h2>No channels yet</h2><p>Type a channel's name above{{if .Suggestions}}, pick one others here follow,{{end}} or <a class="text-link" href="/library/import">import your subscriptions</a> from YouTube or another app.</p></div>
+{{end}}
 {{end}}

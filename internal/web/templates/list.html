@@ -1,0 +1,36 @@
+{{define "title"}}{{.List.Name}} · {{.Brand.Name}}{{end}}
+{{define "main"}}
+<a class="crumb" href="/library/lists">{{template "i-back-arrow"}}Lists</a>
+<div class="page-head">
+  <div><h1 class="page-title">{{.List.Name}}</h1>
+    <p><span id="member-count">{{.List.Channels}} channel{{if ne .List.Channels 1}}s{{end}}</span> · <a class="text-link" href="/?list={{.List.ID}}">Open in feed</a></p></div>
+  <div class="row"><button type="button" class="button" commandfor="list-dialog" command="show-modal">Rename</button>
+    <button type="button" class="icon-button" popovertarget="list-more" aria-haspopup="menu" aria-label="More for {{.List.Name}}">{{template "i-more"}}</button>
+    <div class="popmenu row-menu" id="list-more" popover role="menu" aria-label="{{.List.Name}}">
+      <form method="post" action="/lists/{{.List.ID}}/delete"><button role="menuitem" class="danger" {{confirm "delete-list" .List.Name}}>Delete list</button></form>
+    </div></div>
+</div>
+<div class="list-columns">
+  <section class="panel list-panel" aria-labelledby="members-head">
+    <h2 id="members-head">In this list</h2>
+    <p class="pick-empty" id="members-empty" {{if .List.Channels}}hidden{{end}}>No channels yet. Tick some under “Add channels”.</p>
+    <ul class="pick-list" id="members">{{range .Channels}}{{if index .InList $.List.ID}}
+      <li data-id="{{.ID}}"><div class="pick"><a class="channel" href="/?channel={{.ID}}">{{template "channel-avatar" .}}<span class="who"><strong>{{.Title}}</strong>{{with .Lists}}<small>Also in {{.}}</small>{{end}}</span></a>
+        <form method="post" action="/lists/{{$.List.ID}}/channels/remove" data-undo><input type="hidden" name="channel" value="{{.ID}}"><button class="button small" aria-label="Remove {{.Title}} from this list">Remove</button></form></div></li>{{end}}{{end}}
+    </ul>
+  </section>
+  <section class="panel list-panel" aria-labelledby="others-head">
+    <div class="table-tools"><h2 id="others-head">Add channels</h2>
+      {{if gt (len .Channels) 8}}<input type="search" class="filter-input" placeholder="Filter channels" aria-label="Filter channels" data-filter-rows="#others">{{end}}</div>
+    <p class="pick-empty" id="others-empty" {{if lt .List.Channels (len .Channels)}}hidden{{end}}>{{if .Channels}}Every channel you follow is in this list.{{else}}You don't follow any channels yet. <a class="text-link" href="/library">Add some first</a>.{{end}}</p>
+    <form method="post" action="/lists/{{.List.ID}}/channels/add">
+      {{/* The list's own channels are here too, hidden: one comes back when it is removed on the left. */}}
+      <ul class="pick-list" id="others">{{range .Channels}}{{$in := index .InList $.List.ID}}
+        <li data-id="{{.ID}}" data-title="{{.Title}}" {{if $in}}hidden{{else}}data-filter-text="{{.Title}}"{{end}}><label class="pick"><input type="checkbox" name="channel" value="{{.ID}}" autocomplete="off">{{template "channel-avatar" .}}<span class="who"><strong>{{.Title}}</strong>{{with .Lists}}<small>{{.}}</small>{{end}}</span></label></li>{{end}}
+      </ul>
+      <div class="pick-bar" {{if ge .List.Channels (len .Channels)}}hidden{{end}}><button class="button primary">Add channels</button></div>
+    </form>
+  </section>
+</div>
+{{template "list-dialog" (listDialog (print "/lists/" .List.ID) "Rename list" .List.Name "Rename")}}
+{{end}}
