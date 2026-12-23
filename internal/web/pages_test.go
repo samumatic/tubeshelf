@@ -1,6 +1,7 @@
 package web
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -68,5 +69,21 @@ func TestLinkify(t *testing.T) {
 	}
 	if got := string(linkify(`javascript:alert(1) "https://a.b/"onmouseover=x`)); got != `javascript:alert(1) &#34;<a href="https://a.b/" target="_blank" rel="noopener nofollow ugc">https://a.b/</a>&#34;onmouseover=x` {
 		t.Errorf("unsafe input: %s", got)
+	}
+}
+
+func TestInitial(t *testing.T) {
+	for in, want := range map[string]string{"@anna": "A", "@_42cats": "4", "Veritasium": "V", "élan": "É", "«Ünal»": "Ü", "@": "?", "": "?"} {
+		if got := initial(in); got != want {
+			t.Errorf("initial(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestParagraphs(t *testing.T) {
+	got := paragraphs("\nOne\nstill one\r\n\r\n \u200b\nTwo\n\n\n🎉\n")
+	want := []string{"One\nstill one", "Two", "🎉"}
+	if !slices.Equal(got, want) {
+		t.Errorf("paragraphs = %q, want %q", got, want)
 	}
 }

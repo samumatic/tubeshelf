@@ -739,7 +739,7 @@ addEventListener('popstate', () => {
 function clamps(root = document) {
   for (const el of root.querySelectorAll('[data-clamp]:not([data-clamp-ready])')) {
     el.dataset.clampReady = '';
-    const text = el.matches('p') ? el : el.querySelector('p');
+    const text = el.matches('p') ? el : el.querySelector('.description-text');
     if (!text || text.scrollHeight <= text.clientHeight + 2) continue;
     let button = el.querySelector('[data-clamp-toggle]');
     if (!button) {

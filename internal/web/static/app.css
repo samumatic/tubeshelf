@@ -630,12 +630,13 @@ main:has(> .watch) { padding-top: 16px; }
 .comment-head .badge { position: static; padding: 0 6px; border-radius: var(--radius-xs); background: var(--fill-selected); color: var(--fg); font-size: 0.75rem; }
 .comment-text { white-space: pre-line; overflow-wrap: anywhere; }
 /* Long text shows a few lines and a Show more button (app.js adds it only when something is cut). */
-[data-clamp]:not(.open) > p, p[data-clamp]:not(.open) { display: -webkit-box; -webkit-line-clamp: var(--lines, 6); -webkit-box-orient: vertical; overflow: hidden; }
+[data-clamp]:not(.open) > .description-text, p[data-clamp]:not(.open) { display: -webkit-box; -webkit-line-clamp: var(--lines, 6); -webkit-box-orient: vertical; overflow: hidden; }
 .description { --lines: 3; margin-top: var(--s4); padding: 12px 16px; border-radius: var(--radius-md); background: var(--fill-muted); font-size: 0.875rem; line-height: 1.3125rem; }
 .description p { white-space: pre-line; overflow-wrap: anywhere; }
+.description p + p { margin-top: 8px; }
 .description a, .comment-text a { color: var(--fg); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .description .link { margin-top: 4px; color: var(--fg); }
-.comments { max-width: 760px; }
+.comments > details { max-width: 760px; }
 .comments summary h2 { display: inline; font: 400 1.25rem/1.75rem var(--font-display); }
 .comments summary { padding: 8px 0; cursor: pointer; }
 .clamp-more { display: block; margin-top: 2px; }

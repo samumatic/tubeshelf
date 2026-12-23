@@ -220,6 +220,7 @@ func (s *Server) loadTemplates() error {
 		"hasPrefix":   strings.HasPrefix,
 		"inc":         func(i int) int { return i + 1 },
 		"linkify":     linkify,
+		"paragraphs":  paragraphs,
 		"newProvider": func() auth.Provider { return auth.Provider{} },
 		"prefRow":     func(p pref, vals map[string]string) M { return M{"P": p, "V": vals[p.Key]} },
 	}
@@ -656,11 +657,38 @@ func pct(progress float64, duration int64) int {
 	return min(100, int(progress/float64(duration)*100))
 }
 
+// initial is the letter an avatar shows without a picture: the name's first
+// letter or digit, so a comment's "@name" gives N.
 func initial(s string) string {
 	for _, r := range s {
-		return strings.ToUpper(string(r))
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return strings.ToUpper(string(r))
+		}
 	}
 	return "?"
+}
+
+// paragraphs splits text at its blank lines, so a clamped description never
+// ends on an empty line with only the ellipsis.
+func paragraphs(text string) []string {
+	var out []string
+	var cur []string
+	flush := func() {
+		if len(cur) > 0 {
+			out = append(out, strings.Join(cur, "\n"))
+			cur = nil
+		}
+	}
+	for _, line := range strings.Split(text, "\n") {
+		// Lines of only spaces or invisible characters look blank too.
+		if strings.ContainsFunc(line, func(r rune) bool { return unicode.IsGraphic(r) && !unicode.IsSpace(r) }) {
+			cur = append(cur, strings.TrimRight(line, "\r"))
+		} else {
+			flush()
+		}
+	}
+	flush()
+	return out
 }
 
 // queryWith returns the current query string with one key replaced (or

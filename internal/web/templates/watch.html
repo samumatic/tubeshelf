@@ -78,7 +78,7 @@
         <a class="button" href="https://www.youtube.com/watch?v={{.V.ID}}" target="_blank" rel="noopener">{{template "i-external"}} Open on YouTube</a>
       </div>
     </div>
-    {{with .Description}}<div class="description" data-clamp><p>{{linkify .}}</p><button type="button" class="link" data-clamp-toggle hidden>Show more</button></div>{{end}}
+    {{with .Description}}<div class="description" data-clamp><div class="description-text">{{range paragraphs .}}<p>{{linkify .}}</p>{{end}}</div><button type="button" class="link" data-clamp-toggle hidden>Show more</button></div>{{end}}
   </div>
 
   <section class="comments" aria-label="Comments">
