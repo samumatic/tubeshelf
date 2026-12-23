@@ -1,4 +1,5 @@
-FROM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
+# Runs on the builder's own architecture and cross-compiles, so no emulation is needed.
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /src
 
 COPY go.mod go.sum ./
@@ -11,9 +12,13 @@ COPY internal ./internal
 ARG BUILD_CHANNEL=""
 ARG BUILD_COMMIT=""
 
+# Set by BuildKit for each platform being built.
+ARG TARGETOS
+ARG TARGETARCH
+
 # CGO is off: SQLite is the pure-Go port, so the binary is fully static.
 RUN V="$(cat VERSION)${BUILD_CHANNEL:+-$BUILD_CHANNEL}${BUILD_COMMIT:++$BUILD_COMMIT}" && \
-    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$V" -o /tubeshelf . && \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=$V" -o /tubeshelf . && \
     mkdir -p /out/data
 
 FROM scratch
