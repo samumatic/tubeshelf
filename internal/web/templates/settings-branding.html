@@ -15,13 +15,13 @@
           <label>Logo <input type="file" name="logo" accept="image/png,image/jpeg,image/webp,image/gif" data-square-check></label>
           <small>Square, 1 MB at most. Also the browser tab icon.</small>
           <small class="warn-text" hidden data-square-warning>This image is not square, so its edges will be cut off.</small>
-          {{if .Brand.Logo}}<button class="link" form="reset-logo">Use the default logo</button>{{end}}
+          {{if .Brand.Logo}}<button class="link" form="reset-logo" {{confirm "reset-logo"}}>Use the default logo</button>{{end}}
         </div>
         <div class="image-tile">
           <img class="tile-preview" src="{{.Brand.Background}}" alt="">
           <label>Background <input type="file" name="background" accept="image/png,image/jpeg,image/webp,image/gif"></label>
           <small>8 MB at most. Shown on the sign-in page and, blurred, behind the app.</small>
-          {{if .Brand.CustomBackground}}<button class="link" form="reset-background">Use the default background</button>{{end}}
+          {{if .Brand.CustomBackground}}<button class="link" form="reset-background" {{confirm "reset-background"}}>Use the default background</button>{{end}}
         </div>
       </div>
     </div>

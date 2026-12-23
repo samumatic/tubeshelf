@@ -1,0 +1,14 @@
+{{define "title"}}{{.Q.Title}} · {{.Brand.Name}}{{end}}
+{{/* The confirm dialog as a page, for a form sent without JavaScript: it sends the same form again with the answer. */}}
+{{define "main"}}
+<div class="panel confirm-page">
+  <h1>{{.Q.Title}}</h1>
+  <p class="confirm-detail">{{.Q.Detail}}{{if .Q.Export}} <a href="/channels/export.opml">Export your subscriptions</a> first if you may want them back.{{end}}</p>
+  <form method="post" action="{{.Action}}">
+    {{range $name, $values := .Form}}{{range $values}}<input type="hidden" name="{{$name}}" value="{{.}}">{{end}}{{end}}
+    <input type="hidden" name="{{.ConfirmField}}" value="1"><input type="hidden" name="{{.BackField}}" value="{{.Back}}">
+    {{if .Q.Typed}}<label class="confirm-type"><span>Type <strong>{{.Q.Expect}}</strong> to confirm</span><input type="text" name="{{.TypedField}}" aria-label="Text to confirm" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>{{end}}
+    <div class="confirm-buttons"><a class="button" href="{{.Back}}">Back</a><button class="button danger-solid">{{.Q.Button}}</button></div>
+  </form>
+</div>
+{{end}}

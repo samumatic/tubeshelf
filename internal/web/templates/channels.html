@@ -45,7 +45,7 @@
       <td class="end"><button type="button" class="icon-button" popovertarget="cm-{{.ID}}" aria-haspopup="menu" aria-label="More for {{.Title}}">{{template "i-more"}}</button>
         <div class="popmenu row-menu" id="cm-{{.ID}}" popover role="menu" aria-label="{{.Title}}">
           <form method="post" action="/channels/{{.ID}}/refresh" data-inline><button role="menuitem">{{template "i-refresh"}}Refresh now</button></form>
-          <form method="post" action="/channels/{{.ID}}/delete"><button role="menuitem" class="danger" data-confirm="Unsubscribe from {{.Title}}?" data-confirm-detail="Its videos leave your feed and it leaves your lists." data-confirm-button="Unsubscribe">{{template "i-logout"}}Unsubscribe</button></form>
+          <form method="post" action="/channels/{{.ID}}/delete"><button role="menuitem" class="danger" {{confirm "unsubscribe" .Title}}>{{template "i-logout"}}Unsubscribe</button></form>
         </div></td>
     </tr>{{end}}
   </tbody>

@@ -101,7 +101,9 @@ func (s *Server) Handler() (http.Handler, error) {
 	page("POST /videos/{id}/watched", s.setWatched)
 	page("POST /videos/{id}/later", s.setLater)
 	page("POST /later/clear-watched", s.clearWatchedLater)
+	page("POST /later/restore", s.restoreLater)
 	page("POST /history/{id}/remove", s.forget)
+	page("POST /history/restore", s.restoreHistory)
 	page("POST /history/clear", s.clearHistory)
 	page("POST /videos/{id}/progress", s.setProgress)
 	page("GET /videos/{id}/segments", s.sponsorSegments)
@@ -215,6 +217,7 @@ func (s *Server) loadTemplates() error {
 		"card": func(v Video, set map[string]string, ctx ...string) M {
 			return M{"V": v, "Set": set, "Ctx": strings.Join(ctx, "")}
 		},
+		"confirm":     confirmAttrs,
 		"list":        func(items ...string) []string { return items },
 		"split":       strings.Split,
 		"hasPrefix":   strings.HasPrefix,
@@ -467,16 +470,26 @@ func (s *Server) requireAPI(next http.HandlerFunc) http.Handler {
 	})
 }
 
-// back redirects to where the form was submitted from, with a message.
-func back(w http.ResponseWriter, r *http.Request, fallback, key, msg string) {
+// backTo is the page the form was submitted from, without the message it may have shown.
+func backTo(r *http.Request, fallback string) *url.URL {
 	target, _ := url.Parse(fallback)
-	if ref, err := url.Parse(r.Referer()); err == nil && ref.Host == r.Host && ref.Path != "" {
+	if p := r.FormValue(backField); p != "" && localPath(p) == p {
+		target, _ = url.Parse(p) // sent by the confirm page, on behalf of the page before it
+	} else if ref, err := url.Parse(r.Referer()); err == nil && ref.Host == r.Host && ref.Path != "" {
 		target = ref
 	}
 	q := target.Query()
 	for _, k := range []string{"msg", "err", "go", "golabel", "typed", "fs"} {
 		q.Del(k)
 	}
+	target.RawQuery = q.Encode()
+	return target
+}
+
+// back redirects to where the form was submitted from, with a message.
+func back(w http.ResponseWriter, r *http.Request, fallback, key, msg string) {
+	target := backTo(r, fallback)
+	q := target.Query()
 	if msg != "" {
 		// okThen and failKeep pack extra fields after NUL bytes.
 		parts := strings.Split(msg, "\x00")

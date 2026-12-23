@@ -6,7 +6,7 @@
   {{if .Videos}}<p class="muted">{{if .Total}}{{dur .Total}} left to watch · {{end}}Plays from the top: the first saved comes first.</p>{{end}}</div>
   {{if .Videos}}<div class="row">
     <a class="button primary" href="/watch/{{(index .Videos 0).ID}}?from=later">{{template "i-play"}} Play all</a>
-    {{if .WatchedCount}}<form method="post" action="/later/clear-watched"><button class="button">Remove {{.WatchedCount}} watched</button></form>{{end}}
+    {{if .WatchedCount}}<form method="post" action="/later/clear-watched" data-undo><button class="button">Remove {{.WatchedCount}} watched</button></form>{{end}}
   </div>{{end}}
 </div>
 {{if .Videos}}

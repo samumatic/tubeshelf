@@ -198,7 +198,7 @@ func TestAdminUserPage(t *testing.T) {
 	if a.count(`SELECT is_admin FROM users WHERE id = ?`, me) != 1 {
 		t.Fatal("an admin removed their own admin rights")
 	}
-	_, body := a.post("/admin/users/"+id, url.Values{"action": {"delete"}, "confirm": {"1"}}, "Referer", a.url+"/admin/users/"+id)
+	_, body := a.post("/admin/users/"+id, url.Values{"action": {"delete"}, "confirm": {"1"}, "confirm_typed": {"pat@example.com"}}, "Referer", a.url+"/admin/users/"+id)
 	if !strings.Contains(body, "Deleted Pat") || a.count(`SELECT count(*) FROM users WHERE id = ?`, id) != 0 {
 		t.Error("deleting from the user page does not land on the users list")
 	}

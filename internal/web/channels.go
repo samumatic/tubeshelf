@@ -218,7 +218,13 @@ func (s *Server) suggestions(userID string, limit int) []ChannelRow {
 }
 
 func (s *Server) deleteChannel(w http.ResponseWriter, r *http.Request) {
-	if err := s.unsubscribe(s.user(r).ID, r.PathValue("id")); err != nil {
+	id := r.PathValue("id")
+	title := id
+	s.DB.QueryRow(`SELECT title FROM channels WHERE id = ? AND title != ''`, id).Scan(&title)
+	if !s.confirmed(w, r, "/channels", "unsubscribe", title) {
+		return
+	}
+	if err := s.unsubscribe(s.user(r).ID, id); err != nil {
 		fail(w, r, "/channels", err)
 		return
 	}
@@ -305,7 +311,16 @@ func (s *Server) updateList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteList(w http.ResponseWriter, r *http.Request) {
-	s.DB.Exec(`DELETE FROM lists WHERE id = ? AND user_id = ?`, r.PathValue("id"), s.user(r).ID)
+	id, u := r.PathValue("id"), s.user(r)
+	var name string
+	if s.DB.QueryRow(`SELECT name FROM lists WHERE id = ? AND user_id = ?`, id, u.ID).Scan(&name) != nil {
+		fail(w, r, "/lists", errors.New("that list no longer exists"))
+		return
+	}
+	if !s.confirmed(w, r, "/lists", "delete-list", name) {
+		return
+	}
+	s.DB.Exec(`DELETE FROM lists WHERE id = ? AND user_id = ?`, id, u.ID)
 	ok(w, r, "/lists", "List deleted. Its channels stay subscribed.")
 }
 

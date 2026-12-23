@@ -78,7 +78,7 @@ func TestLastActiveAdminCannotDeleteOwnAccount(t *testing.T) {
 	a.signUp()
 	a.post("/admin/users", url.Values{"email": {"other@example.com"}, "password": {"other password"}, "admin": {"1"}})
 	a.post("/admin/users/"+a.userID("other@example.com"), url.Values{"action": {"pause"}})
-	a.post("/account/danger", url.Values{"confirm": {"1"}, "action": {"account"}})
+	a.post("/account/danger", url.Values{"confirm": {"1"}, "confirm_typed": {"admin@example.com"}, "action": {"account"}})
 	if a.count(`SELECT count(*) FROM users WHERE is_admin = 1 AND disabled = 0`) != 1 {
 		t.Error("the last active admin deleted their account, leaving only a paused admin")
 	}

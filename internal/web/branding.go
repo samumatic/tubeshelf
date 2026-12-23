@@ -261,6 +261,9 @@ func (s *Server) resetBrandImage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unknown image", http.StatusBadRequest)
 		return
 	}
+	if !s.confirmed(w, r, "/settings/branding", "reset-"+kind) {
+		return
+	}
 	os.Remove(s.brandFile(kind))
 	db.SetSetting(s.DB, kind+"_v", "")
 	db.SetSetting(s.DB, kind+"_type", "")

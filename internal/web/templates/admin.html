@@ -12,7 +12,7 @@
         <span><strong><a href="/channel/{{.ID}}">{{.Title}}</a> fails to update</strong>
           <small class="hint">{{or .Error "Unknown problem"}} · {{.Fails}} {{if eq .Fails 1}}try{{else}}tries{{end}} · last worked {{if .LastOK}}{{ago .LastOK}}{{else}}never{{end}} · {{.Subscribers}} following</small></span>
         <span class="attention-actions"><form method="post" action="/admin/channels/{{.ID}}/retry"><button class="button small">Retry</button></form>
-          <form method="post" action="/admin/channels/{{.ID}}/remove"><label class="check confirm-fallback"><input type="checkbox" name="confirm" value="1" required> I am sure</label><button class="button small danger" data-confirm="Remove {{.Title}}?" data-confirm-detail="Unfollows it for all {{.Subscribers}} people and deletes its videos. A channel that was deleted or renamed on YouTube keeps failing." data-confirm-button="Remove channel">Remove</button></form></span></li>{{end}}
+          <form method="post" action="/admin/channels/{{.ID}}/remove"><button class="button small danger" {{confirm "remove-channel" .Title}}>Remove</button></form></span></li>{{end}}
       {{range .People}}<li><span class="attention-dot quiet" aria-hidden="true"></span>
         {{if .Disabled}}<span><strong>{{or .Name .Email}} is paused</strong><small class="hint">They cannot sign in until you turn the account back on.</small></span>
         {{else if .Invited}}<span><strong>{{or .Name .Email}} has not chosen a password</strong><small class="hint">Added {{ago .Created}}. Their invite link is on their page.</small></span>

@@ -2,7 +2,7 @@
 {{define "main"}}
 <div class="page-head">
   <div><p class="eyebrow">Watch</p><h1 class="page-title">History</h1></div>
-  {{if .Videos}}<form class="row" method="post" action="/history/clear"><label class="check confirm-fallback"><input type="checkbox" name="confirm" value="1" required> I am sure</label><button class="button danger" data-confirm="Clear your watch history?" data-confirm-detail="Forgets what you played, progress and watched marks. This cannot be undone." data-confirm-button="Clear history">Clear history</button></form>{{end}}
+  {{if .Videos}}<form method="post" action="/history/clear"><button class="button danger" {{confirm "clear-history"}}>Clear history</button></form>{{end}}
 </div>
 {{if .Videos}}
 <div id="feed" class="videos history">{{template "items" .}}</div>
@@ -12,5 +12,5 @@
 {{end}}
 {{define "items"}}{{range .Groups}}{{if .Label}}<h2 class="day">{{.Label}} <small>{{len .Videos}}</small></h2>{{end}}
   {{range .Videos}}<div class="history-item">{{template "card" (card . $.Set)}}
-    <form method="post" action="/history/{{.ID}}/remove"><button class="link small" aria-label="Remove {{.Title}} from history">Remove from history</button></form></div>{{end}}{{end}}
+    <form method="post" action="/history/{{.ID}}/remove" data-undo><button class="link small" aria-label="Remove {{.Title}} from history">Remove from history</button></form></div>{{end}}{{end}}
 {{if .Next}}<a id="more" class="more button" href="{{query .Q "before" .Next}}">Load more</a>{{end}}{{end}}

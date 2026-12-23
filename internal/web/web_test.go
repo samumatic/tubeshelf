@@ -561,7 +561,7 @@ func TestChannelPage(t *testing.T) {
 			t.Errorf("channel page misses %q", want)
 		}
 	}
-	if _, body := a.post("/channels/"+chanA+"/delete", url.Values{"next": {"/"}}); !strings.Contains(body, "Unsubscribed") || !strings.Contains(body, "Your subscriptions") {
+	if _, body := a.post("/channels/"+chanA+"/delete", url.Values{"next": {"/"}, "confirm": {"1"}}); !strings.Contains(body, "Unsubscribed") || !strings.Contains(body, "Your subscriptions") {
 		t.Errorf("unsubscribe from the channel page does not land on the feed: %.300s", body)
 	}
 	var n int
@@ -637,7 +637,7 @@ func TestAppearance(t *testing.T) {
 	}
 
 	// Reset goes back to the built-in logo.
-	a.post("/admin/appearance/reset", url.Values{"kind": {"logo"}})
+	a.post("/admin/appearance/reset", url.Values{"kind": {"logo"}, "confirm": {"1"}})
 	if code, _ := anon.get("/branding/logo"); code != http.StatusNotFound {
 		t.Errorf("logo after reset: status %d, want 404", code)
 	}
