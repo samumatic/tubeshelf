@@ -630,7 +630,7 @@ main:has(> .watch) { padding-top: 16px; }
 .watch-meta .channel:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 /* Tabs, ported once from @pocket-id/ui 0.2.0 as plain CSS: a raised pill on the chosen tab, whose heavier weight has its
    room reserved (::after), so nothing shifts. The muted track behind them is TubeShelf's own. */
-.tabs { display: flex; flex: none; gap: 4px; width: fit-content; margin-bottom: var(--s4); padding: 2px; border-radius: calc(var(--radius-sm) + 2px); background: var(--fill-muted); }
+.tabs[role="tablist"] { display: flex; flex: none; gap: 4px; width: fit-content; margin-bottom: var(--s4); padding: 2px; border-radius: calc(var(--radius-sm) + 2px); background: var(--fill-muted); }
 .tabs [role="tab"] { display: inline-grid; place-content: center; height: var(--h-sm); padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--fg-muted); font: var(--text-control); white-space: nowrap; cursor: pointer;
   transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-base) var(--ease-in-out), box-shadow var(--dur-base) var(--ease-in-out); }
 .tabs [role="tab"]::after { content: attr(data-label); height: 0; overflow: hidden; visibility: hidden; font-weight: 500; }
@@ -949,7 +949,7 @@ dialog.palette[open]::backdrop { opacity: 1; transition-duration: var(--dur-slow
   .watch { gap: 0; }
   .watch-info, .watch-panel { display: contents; }
   .watch-info h1 { margin-top: var(--s5); }
-  .tabs { margin: var(--s5) 0 0; }
+  .tabs[role="tablist"] { margin: var(--s5) 0 0; }
   .description { order: 1; }
   .watch-panel > [role="tabpanel"] { order: 2; margin-top: var(--s5); }
   /* Channels: one line per channel, unsubscribe on the right; the counts move under the name. */
