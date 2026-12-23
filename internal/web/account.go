@@ -344,8 +344,7 @@ func (s *Server) danger(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.FormValue("action") {
 	case "history":
-		s.DB.Exec(`DELETE FROM watch_state WHERE user_id = ?`, u.ID)
-		ok(w, r, "/settings/profile", "Watch history and watched marks cleared")
+		s.wipeHistory(w, r, "/settings/profile")
 	case "subscriptions":
 		s.DB.Exec(`DELETE FROM lists WHERE user_id = ?`, u.ID)
 		s.DB.Exec(`DELETE FROM subscriptions WHERE user_id = ?`, u.ID)

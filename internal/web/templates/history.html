@@ -2,9 +2,7 @@
 {{define "main"}}
 <div class="page-head">
   <div><p class="eyebrow">Watch</p><h1 class="page-title">History</h1></div>
-  {{if .Videos}}<details class="menu"><summary>Clear history</summary><div>
-    <form class="stack-sm" method="post" action="/history/clear"><label class="check"><input type="checkbox" name="confirm" value="1" required> Forget every video I played, with its progress and watched mark</label><button class="button danger">Clear history</button></form>
-  </div></details>{{end}}
+  {{if .Videos}}<form class="row" method="post" action="/history/clear"><label class="check confirm-fallback"><input type="checkbox" name="confirm" value="1" required> I am sure</label><button class="button danger" data-confirm="Clear your watch history?" data-confirm-detail="Forgets what you played, progress and watched marks. This cannot be undone." data-confirm-button="Clear history">Clear history</button></form>{{end}}
 </div>
 {{if .Videos}}
 <div id="feed" class="videos history">{{template "items" .}}</div>

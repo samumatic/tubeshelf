@@ -933,9 +933,9 @@ dialog.palette[open]::backdrop { opacity: 1; transition-duration: var(--dur-slow
 /* A number with its unit after it. The selector outweighs the base input rule, whose width: 100% pushed the unit out of its box. */
 .unit-input { display: flex; align-items: center; gap: var(--s2); color: var(--fg-muted); font-weight: 400; white-space: nowrap; }
 .unit-input > input:not([type="checkbox"]):not([type="file"]):not([type="range"]) { width: 6em; flex: none; text-align: right; }
-.danger-zone { box-shadow: inset 0 0 0 1px var(--danger-border); }
-.danger-row { display: grid; grid-template-columns: 1fr auto auto; gap: var(--s3); align-items: center; padding: var(--s3) 0; border-top: 1px solid var(--border); }
-@media (max-width: 639px) { .danger-row { grid-template-columns: 1fr; } }
+.danger-row { display: grid; grid-template-columns: 1fr auto; gap: var(--s3); align-items: center; padding: var(--s3) 0; border-top: 1px solid var(--border); }
+.danger-row:has(> .confirm-fallback:not([hidden])) { grid-template-columns: 1fr auto auto; }
+@media (max-width: 639px) { .danger-row, .danger-row:has(> .confirm-fallback:not([hidden])) { grid-template-columns: 1fr; } }
 .provider { margin-top: var(--s3); }
 .keys-item kbd { margin-left: auto; }
 @media (hover: none) { .keys-item { display: none; } }

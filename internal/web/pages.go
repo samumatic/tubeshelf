@@ -554,9 +554,18 @@ func (s *Server) clearHistory(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, "/history", errors.New("tick the box to confirm first"))
 		return
 	}
-	res, _ := s.DB.Exec(`DELETE FROM watch_state WHERE user_id = ?`, s.user(r).ID)
+	s.wipeHistory(w, r, "/history")
+}
+
+// wipeHistory forgets everything the user played. History and the Profile danger zone share it.
+func (s *Server) wipeHistory(w http.ResponseWriter, r *http.Request, page string) {
+	res, err := s.DB.Exec(`DELETE FROM watch_state WHERE user_id = ?`, s.user(r).ID)
+	if err != nil {
+		fail(w, r, page, err)
+		return
+	}
 	n, _ := res.RowsAffected()
-	ok(w, r, "/history", fmt.Sprintf("Cleared %d %s from your history.", n, plural(int(n), "video", "videos")))
+	ok(w, r, page, fmt.Sprintf("Cleared %d %s from your history.", n, plural(int(n), "video", "videos")))
 }
 
 // continueWatching lists videos started recently and not finished: the feed's first row.

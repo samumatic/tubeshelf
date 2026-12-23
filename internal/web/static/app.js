@@ -152,6 +152,9 @@ for (const img of document.querySelectorAll('.avatar img')) if (img.complete && 
   const dialog = document.getElementById('confirm-dialog');
   if (dialog) for (const box of document.querySelectorAll('.confirm-fallback')) box.hidden = true;
   let pending = null;
+  // Not a submit button: Enter in the typed field then presses the red button, or does nothing while that is off.
+  const cancel = dialog?.querySelector('[data-confirm-cancel]');
+  cancel?.addEventListener('click', () => dialog.close());
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-confirm]');
     if (!el) return;
@@ -174,7 +177,7 @@ for (const img of document.querySelectorAll('.avatar img')) if (img.complete && 
     input.oninput = () => { ok.disabled = input.value.trim().toLowerCase() !== (el.dataset.confirmType || '').toLowerCase(); };
     dialog.returnValue = '';
     dialog.showModal();
-    (el.dataset.confirmType ? input : dialog.querySelector('button[value="cancel"]')).focus();
+    (el.dataset.confirmType ? input : cancel).focus();
   });
   dialog?.addEventListener('close', () => {
     const el = pending;
