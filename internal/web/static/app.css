@@ -785,6 +785,9 @@ dialog.palette[open]::backdrop { opacity: 1; transition-duration: var(--dur-slow
   /* Touch-sized rail on tablets: 44px targets. */
   .sidebar { padding-inline: var(--s2); }
   .nav-item { height: 44px; padding-left: 13.5px; }
+  /* The rail shows icons only: list rows have none, and the alert dot moves onto its icon's corner. */
+  .nav-sub { display: none; }
+  .nav-item .nav-dot { position: absolute; top: 10px; left: 26px; }
   .brand-row { height: 100px; padding-left: 9px; }
   .sidebar .brand { margin-bottom: 52px; }
   .brand-row > .icon-button, .rail-avatar { width: 44px; height: 44px; }
@@ -802,6 +805,8 @@ dialog.palette[open]::backdrop { opacity: 1; transition-duration: var(--dur-slow
   :root.rail .nav-heading:first-child { height: 0; }
   :root.rail .nav-heading::after { opacity: 1; transition: opacity var(--dur-base) var(--ease-out) var(--dur-fast); }
   :root.rail .nav-item { padding-left: 9.5px; color: transparent; transition: color var(--dur-fast) var(--ease-out), padding var(--dur-slow) var(--ease-out); }
+  :root.rail .nav-sub { display: none; }
+  :root.rail .nav-item .nav-dot { position: absolute; top: 6px; left: 22px; }
   :root.rail .foot-slot { height: 42px; }
   :root.rail .rail-avatar { opacity: 1; visibility: visible; transition: opacity var(--dur-base) var(--ease-out) var(--dur-fast), visibility 0s linear var(--dur-fast), background-color var(--dur-fast) var(--ease-out); }
   :root.rail .account-button { margin-right: 0; padding-inline: 0; opacity: 0; visibility: hidden; transition: opacity var(--dur-fast) var(--ease-out), visibility 0s linear var(--dur-fast); }
