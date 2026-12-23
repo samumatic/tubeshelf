@@ -115,7 +115,7 @@ func run(cmd string, args []string) error {
 			return fmt.Errorf(`%w.
 Nothing was imported. Start again with the secret your 1.x container used
 (BETTER_AUTH_SECRET or OIDC_ENCRYPTION_KEY, same value as before).
-To import anyway and re-enter the client secret under Admin later, set TUBESHELF_IMPORT_SKIP_OIDC=1`, err)
+To import anyway and re-enter the client secret under Settings > Sign-in later, set TUBESHELF_IMPORT_SKIP_OIDC=1`, err)
 		}
 		if err != nil {
 			return err

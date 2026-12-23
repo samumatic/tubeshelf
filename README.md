@@ -22,9 +22,9 @@ Your YouTube subscriptions in a clean, chronological feed, without a Google acco
 - **Filters** for Shorts, live streams, members-only and watched videos; search; lists of channels
 - **Built-in player** that resumes, marks videos watched and skips sponsors (SponsorBlock)
 - **Watch later, history, import/export** (OPML, Google Takeout, plain lists)
-- **Private**: thumbnails and avatars are served by TubeShelf; your browser only contacts YouTube when you press play
+- **Private**: thumbnails and avatars are served by TubeShelf; your browser only contacts YouTube when you open a video, or only when you press play if you choose so under **Settings › Preferences**
 - **Multi-user** with local accounts, OIDC sign-in and API keys
-- **Small**: one static Go binary, about 6 MB to pull
+- **Small**: one static Go binary, about 7 MB to pull
 
 ## Quick start
 
@@ -71,7 +71,7 @@ docker exec tubeshelf /tubeshelf oidc-status
 docker exec tubeshelf /tubeshelf oidc-toggle [enable|disable]
 ```
 
-Create a key under **Account › API keys** and send it as `X-API-Key`:
+Create a key under **Settings › API keys** and send it as `X-API-Key`:
 
 | Request | Purpose |
 |---|---|

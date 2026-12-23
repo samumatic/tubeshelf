@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"html"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -77,6 +78,14 @@ func TestFailingChannelActions(t *testing.T) {
 	a.db.Exec(`UPDATE channels SET fail_count = 4, last_error = 'gone'`)
 	if _, body := a.get("/admin"); !strings.Contains(body, `id="failing"`) || !strings.Contains(body, "nav-dot") {
 		t.Fatal("failing channels are not listed on Status")
+	}
+	_, body := a.get("/admin")
+	link := regexp.MustCompile(`<a href="([^"]+)">Chan A</a> fails to update`).FindStringSubmatch(body)
+	if link == nil {
+		t.Fatal("a failing channel's name is not a link")
+	}
+	if code, page := a.get(html.UnescapeString(link[1])); code != http.StatusOK || !strings.Contains(page, `class="channel-head"`) {
+		t.Errorf("a failing channel's link %s answers %d, want its channel page", link[1], code)
 	}
 	a.post("/admin/channels/"+chanA+"/retry", nil)
 	if a.count(`SELECT fail_count FROM channels WHERE id = ?`, chanA) != 0 {
