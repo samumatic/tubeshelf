@@ -330,23 +330,29 @@ func (s *Server) addAPIKey(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteAPIKey(w http.ResponseWriter, r *http.Request) {
-	s.DB.Exec(`DELETE FROM api_keys WHERE id = ? AND user_id = ?`, r.PathValue("id"), s.user(r).ID)
+	id, u := r.PathValue("id"), s.user(r)
+	var name string
+	if s.DB.QueryRow(`SELECT name FROM api_keys WHERE id = ? AND user_id = ?`, id, u.ID).Scan(&name) != nil {
+		fail(w, r, "/settings/keys", errors.New("that API key no longer exists"))
+		return
+	}
+	if !s.confirmed(w, r, "/settings/keys", "delete-key", name) {
+		return
+	}
+	s.DB.Exec(`DELETE FROM api_keys WHERE id = ? AND user_id = ?`, id, u.ID)
 	ok(w, r, "/settings/keys", "API key deleted")
 }
 
-// danger runs one of the destructive account actions. Each needs the
-// confirmation checkbox.
+// danger runs one of the destructive account actions, each once it is confirmed.
 func (s *Server) danger(w http.ResponseWriter, r *http.Request) {
 	u := s.user(r)
-	if r.FormValue("confirm") != "1" {
-		fail(w, r, "/settings/profile", errors.New("tick the confirmation box first"))
-		return
-	}
 	switch r.FormValue("action") {
 	case "history":
-		s.DB.Exec(`DELETE FROM watch_state WHERE user_id = ?`, u.ID)
-		ok(w, r, "/settings/profile", "Watch history and watched marks cleared")
+		s.wipeHistory(w, r, "/settings/profile")
 	case "subscriptions":
+		if !s.confirmed(w, r, "/settings/profile", "delete-subscriptions", u.Email) {
+			return
+		}
 		s.DB.Exec(`DELETE FROM lists WHERE user_id = ?`, u.ID)
 		s.DB.Exec(`DELETE FROM subscriptions WHERE user_id = ?`, u.ID)
 		ok(w, r, "/settings/profile", "All subscriptions and lists deleted")
@@ -356,6 +362,9 @@ func (s *Server) danger(w http.ResponseWriter, r *http.Request) {
 		s.DB.QueryRow(`SELECT count(*) FROM users WHERE is_admin = 1 AND disabled = 0 AND id != ?`, u.ID).Scan(&admins)
 		if u.IsAdmin && admins == 0 {
 			fail(w, r, "/settings/profile", errors.New("you are the only admin; make someone else admin first"))
+			return
+		}
+		if !s.confirmed(w, r, "/settings/profile", "delete-account", u.Email) {
 			return
 		}
 		s.DB.Exec(`DELETE FROM users WHERE id = ?`, u.ID)
@@ -626,8 +635,7 @@ func (s *Server) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 			fail(w, r, page, errors.New("delete your own account from Settings, Profile & password"))
 			return
 		}
-		if r.FormValue("confirm") != "1" {
-			fail(w, r, page, errors.New("tick the box to confirm first"))
+		if !s.confirmed(w, r, page, "delete-user", target.Email, who) {
 			return
 		}
 		s.DB.Exec(`DELETE FROM users WHERE id = ?`, id)
@@ -714,7 +722,16 @@ func (s *Server) adminSaveProvider(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) adminDeleteProvider(w http.ResponseWriter, r *http.Request) {
-	s.DB.Exec(`DELETE FROM oidc_providers WHERE id = ?`, r.PathValue("id"))
+	id := r.PathValue("id")
+	var name string
+	if s.DB.QueryRow(`SELECT name FROM oidc_providers WHERE id = ?`, id).Scan(&name) != nil {
+		fail(w, r, "/settings/sign-in", errors.New("that login provider no longer exists"))
+		return
+	}
+	if !s.confirmed(w, r, "/settings/sign-in", "delete-provider", name) {
+		return
+	}
+	s.DB.Exec(`DELETE FROM oidc_providers WHERE id = ?`, id)
 	if providers, _ := auth.Providers(s.DB, true); len(providers) == 0 {
 		db.SetSetting(s.DB, "oidc_only", "0") // never lock everyone out
 	}

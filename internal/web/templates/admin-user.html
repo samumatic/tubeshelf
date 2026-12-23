@@ -59,7 +59,7 @@
   {{else}}<div class="panel danger-zone">
     <form class="danger-row" method="post" action="/admin/users/{{$t.ID}}"><input type="hidden" name="action" value="delete">
       <div><strong>Delete user</strong><br><small class="muted">Removes the account and all of its subscriptions, lists and history.</small></div>
-      <label class="check confirm-fallback"><input type="checkbox" name="confirm" value="1" required> I am sure</label><button class="button danger" data-confirm="Delete {{or $t.Name $t.Email}}?" data-confirm-detail="Removes the account and all of its subscriptions, lists and history. This cannot be undone." data-confirm-button="Delete user">Delete user</button></form>
+      <button class="button danger" {{confirm "delete-user" $t.Email (or $t.Name $t.Email)}}>Delete user</button></form>
   </div>{{end}}
 </div>
 {{end}}

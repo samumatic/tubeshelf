@@ -2,7 +2,6 @@ package web
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -480,19 +479,6 @@ func (s *Server) watchedLater(userID, videoID string) {
 	}
 }
 
-// clearWatchedLater takes every watched video off Watch later.
-func (s *Server) clearWatchedLater(w http.ResponseWriter, r *http.Request) {
-	u := s.user(r)
-	res, err := s.DB.Exec(`DELETE FROM watch_later WHERE user_id = ? AND video_id IN
-		(SELECT video_id FROM watch_state WHERE user_id = ? AND watched = 1)`, u.ID, u.ID)
-	if err != nil {
-		fail(w, r, "/later", err)
-		return
-	}
-	n, _ := res.RowsAffected()
-	ok(w, r, "/later", fmt.Sprintf("Removed %d watched %s", n, plural(int(n), "video", "videos")))
-}
-
 func plural(n int, one, many string) string {
 	if n == 1 {
 		return one
@@ -543,20 +529,22 @@ func (s *Server) historyPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "history", M{"Videos": vids, "Groups": groups, "Next": next, "Q": r.URL.Query()})
 }
 
-// forget removes one video from the user's history (its progress and watched mark go with it).
-func (s *Server) forget(w http.ResponseWriter, r *http.Request) {
-	s.DB.Exec(`DELETE FROM watch_state WHERE user_id = ? AND video_id = ?`, s.user(r).ID, r.PathValue("id"))
-	ok(w, r, "/history", "Removed from your history.")
+func (s *Server) clearHistory(w http.ResponseWriter, r *http.Request) {
+	s.wipeHistory(w, r, "/history")
 }
 
-func (s *Server) clearHistory(w http.ResponseWriter, r *http.Request) {
-	if r.FormValue("confirm") != "1" {
-		fail(w, r, "/history", errors.New("tick the box to confirm first"))
+// wipeHistory asks, then forgets everything the user played. History and the Profile danger zone share it.
+func (s *Server) wipeHistory(w http.ResponseWriter, r *http.Request, page string) {
+	if !s.confirmed(w, r, page, "clear-history") {
 		return
 	}
-	res, _ := s.DB.Exec(`DELETE FROM watch_state WHERE user_id = ?`, s.user(r).ID)
+	res, err := s.DB.Exec(`DELETE FROM watch_state WHERE user_id = ?`, s.user(r).ID)
+	if err != nil {
+		fail(w, r, page, err)
+		return
+	}
 	n, _ := res.RowsAffected()
-	ok(w, r, "/history", fmt.Sprintf("Cleared %d %s from your history.", n, plural(int(n), "video", "videos")))
+	ok(w, r, page, fmt.Sprintf("Cleared %d %s from your history.", n, plural(int(n), "video", "videos")))
 }
 
 // continueWatching lists videos started recently and not finished: the feed's first row.

@@ -14,7 +14,7 @@
           <form method="post" action="/lists/{{.ID}}"><input type="hidden" name="action" value="down"><button class="icon-button" aria-label="Move {{.Name}} down" {{if eq (len $.Lists) (inc $i)}}disabled{{end}}>↓</button></form>
           <details class="menu"><summary>Edit</summary><div>
             <form class="stack-sm" method="post" action="/lists/{{.ID}}"><input type="hidden" name="action" value="rename"><label>Name <input name="name" value="{{.Name}}" maxlength="60" required></label><button class="button">Rename</button></form>
-            <form method="post" action="/lists/{{.ID}}/delete"><button class="button danger" data-confirm="Delete the list “{{.Name}}”? Its channels stay subscribed.">Delete list</button></form>
+            <form method="post" action="/lists/{{.ID}}/delete"><button class="button danger" {{confirm "delete-list" .Name}}>Delete list</button></form>
           </div></details>
         </span></li>{{end}}
     </ul>{{else}}<p class="muted">No lists yet.</p>{{end}}

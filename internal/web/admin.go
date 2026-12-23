@@ -122,8 +122,7 @@ func (s *Server) removeChannel(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, "/admin", errors.New("that channel is gone"))
 		return
 	}
-	if r.FormValue("confirm") != "1" {
-		fail(w, r, "/admin#failing", errors.New("tick the box to confirm first"))
+	if !s.confirmed(w, r, "/admin#failing", "remove-channel", title) {
 		return
 	}
 	s.DB.Exec(`DELETE FROM channels WHERE id = ?`, id)
@@ -158,16 +157,17 @@ func (s *Server) saveUserDefaults(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) instanceDanger(w http.ResponseWriter, r *http.Request) {
-	if r.FormValue("confirm") != "1" {
-		fail(w, r, "/settings/sign-in#danger", errors.New("tick the box to confirm first"))
-		return
-	}
-	me := s.user(r)
 	switch r.FormValue("action") {
 	case "sessions":
-		s.DB.Exec(`DELETE FROM sessions WHERE user_id != ?`, me.ID)
+		if !s.confirmed(w, r, "/settings/sign-in#danger", "sign-everyone-out") {
+			return
+		}
+		s.DB.Exec(`DELETE FROM sessions WHERE user_id != ?`, s.user(r).ID)
 		ok(w, r, "/settings/sign-in#danger", "Everyone else is signed out.")
 	case "keys":
+		if !s.confirmed(w, r, "/settings/sign-in#danger", "delete-all-keys") {
+			return
+		}
 		s.DB.Exec(`DELETE FROM api_keys`)
 		ok(w, r, "/settings/sign-in#danger", "Every API key is deleted, yours included.")
 	default:

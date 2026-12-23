@@ -100,6 +100,47 @@ function snack(text, undo) {
   snackTimer = setTimeout(() => { el.hidden = true; }, 5000);
 }
 
+// Small removals (one video from the history, the watched ones from Watch later) act at once and offer Undo.
+document.addEventListener('submit', async (e) => {
+  const form = e.target.closest('form[data-undo]');
+  if (!form) return;
+  e.preventDefault();
+  if (form.dataset.busy) return;
+  form.dataset.busy = '1';
+  const res = await post(form).catch(() => null);
+  delete form.dataset.busy;
+  if (!res) return offline();
+  if (!res.ok) return location.reload();
+  const { message, restore, rows } = await res.json();
+  const feed = document.getElementById('feed');
+  for (const { id } of rows) {
+    const card = feed.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
+    if (card) leave(card.closest('.history-item') || card);
+  }
+  // Once they have faded: day headings count again, and Watch later's count and Play all follow.
+  setTimeout(() => {
+    for (const h of feed.querySelectorAll('.day')) {
+      let n = 0;
+      for (let el = h.nextElementSibling; el?.matches('.history-item'); el = el.nextElementSibling) n++;
+      if (n) h.querySelector('small').textContent = n;
+      else h.remove();
+    }
+    if (!document.body.classList.contains('page-later')) return;
+    form.hidden = true;
+    const cards = feed.querySelectorAll('.card');
+    const count = document.querySelector('.page-title .count'), play = document.querySelector('a[href^="/watch/"][href$="from=later"].primary');
+    if (count) count.textContent = cards.length || '';
+    if (play && cards.length) play.href = `/watch/${cards[0].dataset.id}?from=later`;
+    else if (play) play.hidden = true;
+  }, 250);
+  snack(message, async () => {
+    const back = await fetch(restore, { method: 'POST', body: new URLSearchParams({ rows: JSON.stringify(rows) }), headers: { 'X-Requested-With': 'fetch' } }).catch(() => null);
+    if (!back) return offline();
+    if (!back.ok) return snack('That could not be undone.');
+    location.reload();
+  });
+});
+
 // Actions that stay on the page (Refresh now): post in the background, say what happened.
 document.addEventListener('submit', async (e) => {
   const form = e.target.closest('form[data-inline]');
@@ -147,46 +188,44 @@ const dropBroken = (img) => img.closest('.avatar') && img.remove();
 document.addEventListener('error', (e) => e.target instanceof HTMLImageElement && dropBroken(e.target), true);
 for (const img of document.querySelectorAll('.avatar img')) if (img.complete && !img.naturalWidth) dropBroken(img);
 
-// Destructive actions ask once, in one dialog. Without JavaScript the form's "I am sure" box does the same job.
+// Buttons that ask first open one dialog; its words come from confirm.go. The answer travels with the form,
+// and without JavaScript the server asks on a page of its own.
 {
   const dialog = document.getElementById('confirm-dialog');
-  if (dialog) for (const box of document.querySelectorAll('.confirm-fallback')) box.hidden = true;
+  const part = (selector) => dialog.querySelector(selector);
   let pending = null;
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-confirm]');
-    if (!el) return;
-    if (el.dataset.confirmed) { delete el.dataset.confirmed; return; }
+    if (!el || !dialog) return;
     e.preventDefault();
-    if (!dialog) { if (confirm(el.dataset.confirm)) submit(el); return; }
     pending = el;
-    dialog.querySelector('h2').textContent = el.dataset.confirm;
-    const detail = dialog.querySelector('[data-confirm-detail]');
-    detail.textContent = el.dataset.confirmDetail || '';
-    detail.hidden = !el.dataset.confirmDetail;
-    const ok = dialog.querySelector('button[value="ok"]');
-    ok.textContent = el.dataset.confirmButton || 'Delete';
-    const typed = dialog.querySelector('.confirm-type');
-    const input = typed.querySelector('input');
-    typed.hidden = !el.dataset.confirmType;
+    const expect = el.dataset.confirmType || '';
+    const input = part('.confirm-type input'), ok = part('button[value="ok"]');
+    part('h2').textContent = el.dataset.confirm;
+    part('.confirm-detail span').textContent = el.dataset.confirmDetail;
+    part('[data-confirm-export]').hidden = !el.dataset.confirmExport;
+    part('.confirm-type').hidden = !expect;
+    part('.confirm-type strong').textContent = expect;
+    ok.textContent = el.dataset.confirmButton;
+    ok.disabled = Boolean(expect);
     input.value = '';
-    ok.disabled = Boolean(el.dataset.confirmType);
-    dialog.querySelector('[data-confirm-expect]').textContent = el.dataset.confirmType || '';
-    input.oninput = () => { ok.disabled = input.value.trim().toLowerCase() !== (el.dataset.confirmType || '').toLowerCase(); };
+    input.oninput = () => { ok.disabled = input.value.trim().toLowerCase() !== expect.toLowerCase(); };
     dialog.returnValue = '';
     dialog.showModal();
-    (el.dataset.confirmType ? input : dialog.querySelector('button[value="cancel"]')).focus();
+    (expect ? input : part('[data-confirm-cancel]')).focus();
   });
+  // Cancel is no submit button: Enter in the typed field then presses the red button, or does nothing while that is off.
+  dialog?.querySelector('[data-confirm-cancel]').addEventListener('click', () => dialog.close());
   dialog?.addEventListener('close', () => {
     const el = pending;
     pending = null;
-    if (el && dialog.returnValue === 'ok') submit(el);
+    if (!el || dialog.returnValue !== 'ok') return;
+    el.form.addEventListener('formdata', (e) => {
+      e.formData.set('confirm', '1');
+      if (el.dataset.confirmType) e.formData.set('confirm_typed', part('.confirm-type input').value);
+    }, { once: true });
+    el.form.requestSubmit(el);
   });
-  function submit(el) {
-    const box = el.form?.querySelector('.confirm-fallback input');
-    if (box) box.checked = true;
-    el.dataset.confirmed = '1';
-    el.click();
-  }
 }
 
 // Validation: a field is checked when you leave it, not while you type, and

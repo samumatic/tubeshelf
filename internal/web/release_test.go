@@ -113,7 +113,7 @@ func TestUsersCannotTouchEachOthersData(t *testing.T) {
 	// Bob subscribes to the same channel, so list and feed checks are meaningful.
 	a.db.Exec(`INSERT INTO subscriptions (user_id, channel_id, added_at) VALUES (?, ?, 0)`, a.userID("bob@example.com"), chanA)
 
-	bob.post(fmt.Sprintf("/lists/%d/delete", listID), nil)
+	bob.post(fmt.Sprintf("/lists/%d/delete", listID), url.Values{"confirm": {"1"}})
 	if a.count(`SELECT count(*) FROM lists WHERE id = ?`, listID) != 1 {
 		t.Error("another user deleted the admin's list")
 	}
@@ -121,7 +121,7 @@ func TestUsersCannotTouchEachOthersData(t *testing.T) {
 	if a.count(`SELECT count(*) FROM list_channels WHERE list_id = ?`, listID) != 1 {
 		t.Error("another user removed a channel from the admin's list")
 	}
-	bob.post("/account/keys/"+keyID+"/delete", nil)
+	bob.post("/account/keys/"+keyID+"/delete", url.Values{"confirm": {"1"}})
 	if a.count(`SELECT count(*) FROM api_keys WHERE id = ?`, keyID) != 1 {
 		t.Error("another user deleted the admin's API key")
 	}
@@ -134,7 +134,7 @@ func TestUsersCannotTouchEachOthersData(t *testing.T) {
 	if _, body := bob.get("/history"); strings.Contains(body, "Regular") {
 		t.Error("history is shared between users")
 	}
-	bob.post("/account/danger", url.Values{"confirm": {"1"}, "action": {"subscriptions"}})
+	bob.post("/account/danger", url.Values{"confirm": {"1"}, "confirm_typed": {"bob@example.com"}, "action": {"subscriptions"}})
 	if a.count(`SELECT count(*) FROM subscriptions WHERE user_id = ?`, admin) != 1 ||
 		a.count(`SELECT count(*) FROM list_channels WHERE list_id = ?`, listID) != 1 {
 		t.Error("one user's danger zone deleted another user's subscriptions or lists")
@@ -149,7 +149,7 @@ func TestDeletedUserLosesAccess(t *testing.T) {
 	bob := a.as("bob@example.com", "correct horse")
 	key, _ := auth.NewAPIKey(a.db, a.userID("bob@example.com"), "script")
 
-	a.post("/admin/users/"+a.userID("bob@example.com"), url.Values{"action": {"delete"}, "confirm": {"1"}})
+	a.post("/admin/users/"+a.userID("bob@example.com"), url.Values{"action": {"delete"}, "confirm": {"1"}, "confirm_typed": {"bob@example.com"}})
 	if a.count(`SELECT count(*) FROM users WHERE email = 'bob@example.com'`) != 0 {
 		t.Fatal("admin could not delete the user")
 	}
@@ -167,16 +167,16 @@ func TestDeletedUserLosesAccess(t *testing.T) {
 func TestOnlyAdminCannotDeleteOwnAccount(t *testing.T) {
 	a := newApp(t)
 	a.signUp()
-	a.post("/account/danger", url.Values{"confirm": {"1"}, "action": {"account"}})
+	a.post("/account/danger", url.Values{"confirm": {"1"}, "confirm_typed": {"admin@example.com"}, "action": {"account"}})
 	if a.count(`SELECT count(*) FROM users WHERE is_admin = 1`) != 1 {
 		t.Fatal("the only admin deleted their own account")
 	}
-	// Without the confirmation box nothing happens either.
+	// Without being confirmed nothing happens either.
 	a.post("/account/danger", url.Values{"action": {"history"}})
 	a.post("/videos/video000001/watched", url.Values{"on": {"1"}})
 	a.post("/account/danger", url.Values{"action": {"history"}})
 	if a.count(`SELECT count(*) FROM watch_state`) != 1 {
-		t.Error("danger action ran without the confirmation box")
+		t.Error("danger action ran without being confirmed")
 	}
 }
 
@@ -198,7 +198,7 @@ func TestOIDCOnlyClosesPasswordLogin(t *testing.T) {
 	}
 
 	// Deleting the last provider reopens password login instead of locking everyone out.
-	a.post("/admin/providers/p1/delete", nil)
+	a.post("/admin/providers/p1/delete", url.Values{"confirm": {"1"}})
 	if _, body := anon.post("/login", url.Values{"email": {"admin@example.com"}, "password": {"correct horse"}}); strings.Contains(body, "Password login is disabled.") {
 		t.Error("deleting the only provider left password login disabled")
 	}

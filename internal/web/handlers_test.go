@@ -84,11 +84,11 @@ func TestAPIKeyShownOnceAndDeleted(t *testing.T) {
 	// Another user's key id deletes nothing.
 	a.post("/admin/users", url.Values{"email": {"kim@example.com"}, "password": {"kim password"}})
 	kim := a.as("kim@example.com", "kim password")
-	kim.post("/account/keys/"+id+"/delete", nil)
+	kim.post("/account/keys/"+id+"/delete", url.Values{"confirm": {"1"}})
 	if a.count(`SELECT count(*) FROM api_keys`) != 1 {
 		t.Error("a user deleted someone else's API key")
 	}
-	a.post("/account/keys/"+id+"/delete", nil)
+	a.post("/account/keys/"+id+"/delete", url.Values{"confirm": {"1"}})
 	if a.count(`SELECT count(*) FROM api_keys`) != 0 {
 		t.Error("the owner could not delete their key")
 	}
@@ -189,7 +189,7 @@ func TestWatchLaterAndHistoryClearing(t *testing.T) {
 	}
 	a.post("/history/clear", nil)
 	if a.count(`SELECT count(*) FROM watch_state`) != 1 {
-		t.Error("history was cleared without the confirmation box")
+		t.Error("history was cleared without being confirmed")
 	}
 	if _, body := a.post("/history/clear", url.Values{"confirm": {"1"}}); !strings.Contains(body, "Cleared 1 video from your history") {
 		t.Error("clearing history does not count what it cleared")
@@ -206,7 +206,7 @@ func TestInstanceDanger(t *testing.T) {
 
 	a.post("/admin/danger", url.Values{"action": {"sessions"}})
 	if _, body := kim.get("/"); !strings.Contains(body, "Sign out") {
-		t.Fatal("sign everyone out ran without the confirmation box")
+		t.Fatal("sign everyone out ran without being confirmed")
 	}
 	a.post("/admin/danger", url.Values{"action": {"sessions"}, "confirm": {"1"}})
 	if _, body := kim.get("/"); strings.Contains(body, "Sign out") {
@@ -291,9 +291,9 @@ func TestAdminUpdateUser(t *testing.T) {
 	}
 	post(kim, url.Values{"action": {"delete"}})
 	if a.count(`SELECT count(*) FROM users WHERE id = ?`, kim) != 1 {
-		t.Error("deleted without the confirmation box")
+		t.Error("deleted without being confirmed")
 	}
-	post(kim, url.Values{"action": {"delete"}, "confirm": {"1"}})
+	post(kim, url.Values{"action": {"delete"}, "confirm": {"1"}, "confirm_typed": {"kimberly@example.com"}})
 	if a.count(`SELECT count(*) FROM users WHERE id = ?`, kim) != 0 {
 		t.Error("delete with confirmation kept the user")
 	}

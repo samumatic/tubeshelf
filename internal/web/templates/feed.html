@@ -15,7 +15,7 @@
       </form>{{end}}
     </div>{{end}}
     <a class="button" href="https://www.youtube.com/channel/{{.ChannelID}}" target="_blank" rel="noopener">{{template "i-external"}} Open on YouTube</a>
-    {{if .Subscribed}}<form method="post" action="/channels/{{.ChannelID}}/delete"><input type="hidden" name="next" value="/"><button class="button" data-confirm="Unsubscribe from {{or .ChannelTitle .ChannelID}}?">Unsubscribe</button></form>
+    {{if .Subscribed}}<form method="post" action="/channels/{{.ChannelID}}/delete"><input type="hidden" name="next" value="/"><button class="button" {{confirm "unsubscribe" (or .ChannelTitle .ChannelID)}}>Unsubscribe</button></form>
     {{else}}<form method="post" action="/channels"><input type="hidden" name="channel" value="{{.ChannelID}}"><button class="button primary">Subscribe</button></form>{{end}}
   </div>
   {{else}}
