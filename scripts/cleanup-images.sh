@@ -9,10 +9,10 @@ owner=$1 package=$2
 api="/users/$owner/packages/container/$package/versions"
 repo="$(tr '[:upper:]' '[:lower:]' <<<"$owner/$package")"
 
-# One line per version: id, digest, number of tags, older than a day (true/false).
+# One line per version: id, digest, number of tags, older than an hour (true/false).
 # The age limit spares an image that another workflow is still pushing.
 versions=$(gh api --paginate "$api?per_page=100" --jq \
-  '.[] | [.id, .name, (.metadata.container.tags | length), ((.created_at | fromdateiso8601) < (now - 86400))] | @tsv')
+  '.[] | [.id, .name, (.metadata.container.tags | length), ((.created_at | fromdateiso8601) < (now - 3600))] | @tsv')
 
 tagged=$(awk '$3 > 0 { print $2 }' <<<"$versions")
 if [ -z "$tagged" ]; then
