@@ -45,3 +45,7 @@ jobs:
 
       - name: Build
         run: CGO_ENABLED=0 go build -trimpath -o /dev/null .
+
+      # Releases ship arm64 too; the other checks only build amd64.
+      - name: Build the arm64 image
+        run: docker build --platform linux/arm64 .
