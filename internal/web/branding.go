@@ -29,8 +29,11 @@ type Brand struct {
 	Theme            string // URL of the stylesheet with the color and radius
 }
 
-// Uploadable images and their size limits.
-var brandImages = map[string]int64{"background": 8 << 20, "logo": 1 << 20}
+// Uploadable images: the size limit and the file name under DataDir/branding.
+var brandImages = map[string]struct {
+	limit int64
+	file  string
+}{"background": {8 << 20, "background"}, "logo": {1 << 20, "logo"}}
 
 var imageTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/webp": true, "image/gif": true}
 
@@ -122,7 +125,10 @@ func (s *Server) themeStylesheet(w http.ResponseWriter, r *http.Request) {
 	io.WriteString(w, themeCSS(db.Setting(s.DB, "primary"), db.Setting(s.DB, "radius")))
 }
 
-func (s *Server) brandFile(kind string) string { return filepath.Join(s.DataDir, "branding", kind) }
+// brandFile takes the file name from brandImages, so text from a request never becomes part of a path.
+func (s *Server) brandFile(kind string) string {
+	return filepath.Join(s.DataDir, "branding", brandImages[kind].file)
+}
 
 // brandImage serves an uploaded image. It is public: the sign-in page shows them.
 func (s *Server) brandImage(w http.ResponseWriter, r *http.Request) {
@@ -199,7 +205,7 @@ func (s *Server) saveAppearance(w http.ResponseWriter, r *http.Request) {
 	// Read and check every image before storing anything.
 	uploads := map[string][]byte{}
 	types := map[string]string{}
-	for kind, limit := range brandImages {
+	for kind, img := range brandImages {
 		f, hdr, err := r.FormFile(kind)
 		if errors.Is(err, http.ErrMissingFile) {
 			continue
@@ -208,7 +214,7 @@ func (s *Server) saveAppearance(w http.ResponseWriter, r *http.Request) {
 			fail(w, r, back, err)
 			return
 		}
-		data, err := io.ReadAll(io.LimitReader(f, limit+1))
+		data, err := io.ReadAll(io.LimitReader(f, img.limit+1))
 		f.Close()
 		if err != nil {
 			fail(w, r, back, err)
@@ -217,8 +223,8 @@ func (s *Server) saveAppearance(w http.ResponseWriter, r *http.Request) {
 		if len(data) == 0 {
 			continue
 		}
-		if int64(len(data)) > limit {
-			fail(w, r, back, fmt.Errorf("the %s may be %d MB at most", kind, limit>>20))
+		if int64(len(data)) > img.limit {
+			fail(w, r, back, fmt.Errorf("the %s may be %d MB at most", kind, img.limit>>20))
 			return
 		}
 		ct := http.DetectContentType(data)

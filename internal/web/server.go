@@ -292,7 +292,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, page string, dat
 		data["Err"] = sentence(e)
 	}
 	// A message can offer the obvious next step ("Subscribed to X · Open the feed").
-	if goURL := fq.Get("go"); goURL != "" && localPath(goURL) == goURL {
+	if goURL := fq.Get("go"); isLocalURL(goURL) {
 		data["Go"] = M{"URL": goURL, "Label": fq.Get("golabel")}
 	}
 	if u != nil && u.IsAdmin {
@@ -378,6 +378,12 @@ func (s *Server) setSession(w http.ResponseWriter, r *http.Request, tok string) 
 		Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode, MaxAge: int(auth.SessionTTL.Seconds())})
 }
 
+// clearCookie drops a cookie set by setSession or oidcStart, with the attributes it was set with.
+func clearCookie(w http.ResponseWriter, r *http.Request, name, path string) {
+	http.SetCookie(w, &http.Cookie{Name: name, Path: path, HttpOnly: true,
+		Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode, MaxAge: -1})
+}
+
 // loadUser attaches the signed-in user (if any) to the request.
 func (s *Server) loadUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -421,18 +427,26 @@ func (s *Server) requireUser(next http.HandlerFunc) http.Handler {
 	})
 }
 
-// localPath returns p if it is a path on this site, else "/". Browsers drop
-// tabs and newlines from URLs and read a backslash as a slash, so "/\t/x.com"
-// or "/\x.com" would leave the site: any control character or backslash is refused.
-func localPath(p string) string {
-	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") ||
+// isLocalURL reports whether p is a path on this site. Browsers drop tabs and
+// newlines from URLs and read a backslash as a slash, so "/\t/x.com" or
+// "/\x.com" would leave the site: any control character or backslash is refused.
+// Every redirect to an address from a request must pass this check. CodeQL knows
+// it by its name, so keep the name.
+func isLocalURL(p string) bool {
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.HasPrefix(p, `/\`) ||
 		strings.ContainsFunc(p, func(r rune) bool { return r == '\\' || unicode.IsControl(r) }) {
-		return "/"
+		return false
 	}
-	if u, err := url.Parse(p); err != nil || u.Scheme != "" || u.Host != "" {
-		return "/"
+	u, err := url.Parse(p)
+	return err == nil && u.Scheme == "" && u.Host == ""
+}
+
+// localPath returns p if it is a path on this site, else "/".
+func localPath(p string) string {
+	if isLocalURL(p) {
+		return p
 	}
-	return p
+	return "/"
 }
 
 // notFound is a page with a way back, not the bare Go 404 text.
@@ -484,9 +498,9 @@ func (s *Server) requireAPI(next http.HandlerFunc) http.Handler {
 // backTo is the page the form was submitted from, without the message it may have shown.
 func backTo(r *http.Request, fallback string) *url.URL {
 	target, _ := url.Parse(fallback)
-	if p := r.FormValue(backField); p != "" && localPath(p) == p {
+	if p := r.FormValue(backField); isLocalURL(p) {
 		target, _ = url.Parse(p) // sent by the confirm page, on behalf of the page before it
-	} else if ref, err := url.Parse(r.Referer()); err == nil && ref.Host == r.Host && ref.Path != "" {
+	} else if ref, err := url.Parse(r.Referer()); err == nil && ref.Host == r.Host && isLocalURL(ref.EscapedPath()) {
 		target = ref
 	}
 	q := target.Query()

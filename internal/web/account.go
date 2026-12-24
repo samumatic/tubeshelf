@@ -70,7 +70,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		auth.EndSession(s.DB, c.Value)
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1})
+	clearCookie(w, r, sessionCookie, "/")
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
@@ -154,7 +154,7 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		loginErr(errors.New("login expired, try again"))
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: flowCookie, Path: "/api/auth/oidc", MaxAge: -1})
+	clearCookie(w, r, flowCookie, "/api/auth/oidc")
 	q := r.URL.Query()
 	if e := q.Get("error"); e != "" {
 		loginErr(errors.New("login provider refused: " + e))
@@ -368,7 +368,7 @@ func (s *Server) danger(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.DB.Exec(`DELETE FROM users WHERE id = ?`, u.ID)
-		http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1})
+		clearCookie(w, r, sessionCookie, "/")
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 	default:
 		http.Error(w, "unknown action", http.StatusBadRequest)
