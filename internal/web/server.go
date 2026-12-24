@@ -187,8 +187,9 @@ func (s *Server) Handler() (http.Handler, error) {
 	api("DELETE /api/subscriptions", s.apiDeleteSubscription)
 	api("GET /api/subscriptions/export", s.exportOPML)
 	api("GET /api/videos", s.apiVideos)
+	api("GET /api/watched", s.apiWatched)
 	// Anything else under /api/ answers in JSON too, with Allow for a known path and a wrong method.
-	apiMethods := map[string]string{"/api/subscriptions": "GET, POST, DELETE", "/api/subscriptions/export": "GET", "/api/videos": "GET", "/api/version": "GET"}
+	apiMethods := map[string]string{"/api/subscriptions": "GET, POST, DELETE", "/api/subscriptions/export": "GET", "/api/videos": "GET", "/api/watched": "GET", "/api/version": "GET"}
 	apiFallback := func(w http.ResponseWriter, r *http.Request) {
 		allow := apiMethods[r.URL.Path]
 		if allow == "" && strings.HasPrefix(r.URL.Path, "/api/subscriptions/") {

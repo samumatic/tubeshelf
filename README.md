@@ -80,6 +80,7 @@ Create a key under **Settings › API keys** and send it as `X-API-Key`:
 | `DELETE /api/subscriptions/<channel id>` | Unsubscribe |
 | `GET /api/subscriptions/export` | OPML export |
 | `GET /api/videos?q=<text>` | Search your feed (up to 8 videos) |
+| `GET /api/watched` | List the videos you finished, newest first. Send the `ETag` back as `If-None-Match` to get `304` while nothing changed |
 
 ## Sign-in with OIDC
 

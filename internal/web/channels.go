@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/csv"
 	"encoding/json"
 	"encoding/xml"
@@ -627,4 +628,49 @@ func (s *Server) apiVideos(w http.ResponseWriter, r *http.Request) {
 		out = append(out, map[string]any{"id": v.ID, "title": v.Title, "channel": v.Channel, "published": v.Published, "watched": v.Watched})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// apiWatched lists every video the caller finished, newest first, for apps that keep a copy. The ETag
+// makes asking again cheap; the full list is what tells them that a mark was taken back.
+func (s *Server) apiWatched(w http.ResponseWriter, r *http.Request) {
+	type video struct {
+		ID        string `json:"id"`
+		Title     string `json:"title"`
+		ChannelID string `json:"channelId"`
+		Channel   string `json:"channel"`
+		Duration  int64  `json:"duration"`  // seconds, 0 if unknown
+		WatchedAt int64  `json:"watchedAt"` // last played or marked
+	}
+	fail := func(err error) { writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()}) }
+	rows, err := s.DB.Query(`SELECT ws.video_id, coalesce(v.title, ''), coalesce(v.channel_id, ''), coalesce(c.title, v.channel_title, ''),
+		coalesce(v.duration_seconds, 0), ws.updated_at
+		FROM watch_state ws LEFT JOIN videos v ON v.id = ws.video_id LEFT JOIN channels c ON c.id = v.channel_id
+		WHERE ws.user_id = ? AND ws.watched = 1 ORDER BY ws.updated_at DESC, ws.video_id`, s.user(r).ID)
+	if err != nil {
+		fail(err)
+		return
+	}
+	defer rows.Close()
+	out := []video{}
+	for rows.Next() {
+		var v video
+		if err := rows.Scan(&v.ID, &v.Title, &v.ChannelID, &v.Channel, &v.Duration, &v.WatchedAt); err != nil {
+			fail(err)
+			return
+		}
+		out = append(out, v)
+	}
+	if err := rows.Err(); err != nil {
+		fail(err)
+		return
+	}
+	body, err := json.Marshal(out)
+	if err != nil {
+		fail(err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("ETag", fmt.Sprintf(`W/"%x"`, sha256.Sum256(body)))
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
 }
