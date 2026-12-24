@@ -486,6 +486,53 @@ func TestJSONAPI(t *testing.T) {
 	}
 }
 
+func TestAPIWatched(t *testing.T) {
+	a := newApp(t)
+	a.signUp()
+	var uid string
+	a.db.QueryRow(`SELECT id FROM users`).Scan(&uid)
+	key, _ := auth.NewAPIKey(a.db, uid, "script")
+	api := &app{t: t, db: a.db, url: a.url, c: &http.Client{}}
+	ask := func(etag string) (int, string, []map[string]any) {
+		code, h, body := api.do("GET", "/api/watched", "", "Authorization", "Bearer "+key, "If-None-Match", etag)
+		var out []map[string]any
+		json.Unmarshal([]byte(body), &out)
+		return code, h.Get("ETag"), out
+	}
+
+	if code, _, _ := api.do("GET", "/api/watched", ""); code != http.StatusUnauthorized {
+		t.Errorf("without a key: status %d", code)
+	}
+	if code, _, body := api.do("GET", "/api/watched", "", "X-API-Key", key); code != 200 || body != "[]" {
+		t.Errorf("nothing watched yet: %d %s", code, body)
+	}
+	a.post("/videos/video000001/watched", url.Values{"on": {"1"}})
+	a.post("/videos/notstored01/watched", url.Values{"on": {"1"}}) // e.g. imported from version 1
+	a.post("/videos/short000001/progress", url.Values{"t": {"5"}, "d": {"50"}})
+	other, err := auth.CreateUser(a.db, "other@example.com", "", "password1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.db.Exec(`INSERT INTO watch_state (user_id, video_id, watched, updated_at) VALUES (?, 'video000002', 1, 300)`, other.ID)
+	a.db.Exec(`UPDATE watch_state SET updated_at = 100 WHERE video_id = 'video000001'`)
+	a.db.Exec(`UPDATE watch_state SET updated_at = 200 WHERE video_id = 'notstored01'`)
+
+	code, etag, got := ask("")
+	if code != 200 || len(got) != 2 || got[0]["id"] != "notstored01" || got[0]["title"] != "" || got[1]["id"] != "video000001" {
+		t.Fatalf("watched: %d %v", code, got)
+	}
+	if v := got[1]; v["title"] == "" || v["channelId"] != chanA || v["channel"] == "" || v["watchedAt"] != 100.0 {
+		t.Errorf("details are missing: %v", v)
+	}
+	if code, _, _ := ask(etag); code != http.StatusNotModified {
+		t.Errorf("unchanged: status %d, want 304", code)
+	}
+	a.post("/history/video000001/remove", nil)
+	if code, _, got := ask(etag); code != 200 || len(got) != 1 {
+		t.Errorf("after removing one: %d %v", code, got)
+	}
+}
+
 func TestAddChannelByName(t *testing.T) {
 	a := newApp(t)
 	a.signUp()
