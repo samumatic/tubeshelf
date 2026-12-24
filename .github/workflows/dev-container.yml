@@ -43,7 +43,8 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          # One platform keeps dev a single entry in the package list. CI builds arm64.
+          platforms: linux/amd64
           push: true
           tags: |
             ${{ env.IMAGE }}:${{ env.TAG }}
@@ -57,10 +58,10 @@ jobs:
   # Every dev build moves the dev tag, which leaves the previous build's
   # versions untagged in the GHCR Packages tab. Delete those.
   #
-  # "Untagged" alone is not a safe filter: in a multi-platform image only the
-  # index carries the tag, and the amd64 and arm64 images it points to are
-  # untagged versions of their own. Deleting them breaks the tag. The script
-  # keeps everything a tag still points to.
+  # "Untagged" alone is not a safe filter: a multi-platform tag points to one
+  # image per platform, and each is a version of its own. Releases name theirs
+  # (2.1.1-amd64), but should one ever lose its name, deleting it would break
+  # the release. The script keeps everything a tag still points to.
   #
   # ghcr.io packages under a personal account can't be deleted with the default
   # GITHUB_TOKEN, so this needs a personal access token with the delete:packages
