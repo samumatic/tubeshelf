@@ -380,16 +380,27 @@ func TestBackIgnoresForeignReferer(t *testing.T) {
 	a := newApp(t)
 	a.signUp()
 	a.c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	req, _ := http.NewRequest(http.MethodPost, a.url+"/account/profile", strings.NewReader("name=x"))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Referer", "https://evil.example/phish")
-	res, err := a.c.Do(req)
+	// The second one is on this site, but its path alone would lead away from it.
+	for _, ref := range []string{"https://evil.example/phish", a.url + "//evil.example/phish"} {
+		_, h, _ := a.do(http.MethodPost, "/account/profile", "name=x", "Content-Type", "application/x-www-form-urlencoded", "Referer", ref)
+		if loc := h.Get("Location"); strings.Contains(loc, "evil.example") || !strings.HasPrefix(loc, "/") {
+			t.Errorf("redirect after form from %q goes to %q", ref, loc)
+		}
+	}
+}
+
+// A cookie is cleared with the attributes it was set with.
+func TestSignOutClearsCookieSafely(t *testing.T) {
+	a := newApp(t)
+	a.signUp()
+	a.c = a.noFollow()
+	_, h, _ := a.do(http.MethodPost, "/logout", "", "X-Forwarded-Proto", "https")
+	c, err := http.ParseSetCookie(h.Get("Set-Cookie"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
-	if loc := res.Header.Get("Location"); strings.Contains(loc, "evil.example") || !strings.HasPrefix(loc, "/") {
-		t.Errorf("redirect after form goes to %q", loc)
+	if c.Name != sessionCookie || c.MaxAge >= 0 || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode {
+		t.Errorf("sign out sets %q", h.Get("Set-Cookie"))
 	}
 }
 
