@@ -157,10 +157,14 @@ To import anyway and re-enter the client secret under Settings > Sign-in later, 
 		if len(args) != 1 {
 			return errors.New("usage: tubeshelf backup <file>")
 		}
-		if _, err := os.Stat(args[0]); err == nil {
+		// SQLite writes into an existing file only while it is empty.
+		if err := db.CreatePrivate(args[0]); errors.Is(err, os.ErrExist) {
 			return fmt.Errorf("%s already exists; choose a new file name", args[0])
+		} else if err != nil {
+			return fmt.Errorf("backup: %w", err)
 		}
 		if _, err := d.Exec(`VACUUM INTO ?`, args[0]); err != nil {
+			os.Remove(args[0])
 			return fmt.Errorf("backup: %w", err)
 		}
 		fmt.Println("Backed up to", args[0]+". Keep it with", filepath.Join(dataDir, ".secret"), "(unless you set TUBESHELF_SECRET) and the branding folder; thumbnails and avatars are fetched again.")

@@ -4,8 +4,10 @@ package db
 import (
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"sort"
 
 	_ "modernc.org/sqlite"
@@ -18,6 +20,9 @@ var migrations embed.FS
 func Open(path string) (*sql.DB, error) {
 	dsn := "file:" + path + "?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)" +
 		"&_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)&_txlock=immediate"
+	if err := CreatePrivate(path); err != nil && !errors.Is(err, fs.ErrExist) {
+		return nil, err
+	}
 	d, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -31,6 +36,17 @@ func Open(path string) (*sql.DB, error) {
 		return nil, err
 	}
 	return d, nil
+}
+
+// CreatePrivate creates an empty file for a database that only this user can
+// read: it holds password hashes and what people watch. SQLite gives its -wal
+// and -shm files the same mode. An existing file is left as it is.
+func CreatePrivate(path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	return f.Close()
 }
 
 func migrate(d *sql.DB) error {

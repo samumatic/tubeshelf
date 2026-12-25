@@ -56,7 +56,7 @@ Open **http://localhost:3000** and create the admin account. Refresh interval, r
 | `TUBESHELF_URL` | from the request | Public URL, for OIDC behind a proxy that rewrites `Host`; an `https://` URL also marks cookies Secure |
 | `TUBESHELF_HOST` | all addresses | Listen address |
 | `TUBESHELF_SECRET` | kept in `data/.secret` | Encrypts OIDC client secrets; set it before the first start or never |
-| `TRUST_PROXY_HEADERS` | unset | `1` rate-limits logins by `X-Forwarded-For` |
+| `TRUST_PROXY_HEADERS` | unset | Set to `1` behind a reverse proxy: wrong passwords are then counted per visitor (`X-Forwarded-For`). Without it everyone shares one limit, and one person can block password sign-in for all |
 
 ## CLI and API
 

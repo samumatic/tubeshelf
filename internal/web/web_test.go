@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
+
 	"github.com/samumatic/tubeshelf/internal/auth"
 	"github.com/samumatic/tubeshelf/internal/db"
 	"github.com/samumatic/tubeshelf/internal/fetch"
@@ -84,12 +86,26 @@ func (a *app) post(path string, form url.Values, headers ...string) (int, string
 	return res.StatusCode, string(body)
 }
 
-// signUp runs first-run setup and seeds one channel with videos.
+// cheapHash is "correct horse" hashed at the lowest cost: at the real cost every
+// sign-in takes seconds under the race detector, and all tests start with one.
+var cheapHash, _ = bcrypt.GenerateFromPassword([]byte("correct horse"), bcrypt.MinCost)
+
+// signUp signs in as the admin of a server with one channel.
 func (a *app) signUp() {
 	a.t.Helper()
-	if code, _ := a.post("/setup", url.Values{"email": {"admin@example.com"}, "password": {"correct horse"}}); code != http.StatusOK {
-		a.t.Fatalf("setup: status %d", code)
+	u, err := auth.CreateUser(a.db, "admin@example.com", "", "", true)
+	if err != nil {
+		a.t.Fatal(err)
 	}
+	a.db.Exec(`UPDATE users SET source = 'setup', password_hash = ? WHERE id = ?`, string(cheapHash), u.ID)
+	if code, _ := a.post("/login", url.Values{"email": {"admin@example.com"}, "password": {"correct horse"}}); code != http.StatusOK {
+		a.t.Fatalf("sign-in: status %d", code)
+	}
+	a.seed()
+}
+
+// seed adds one channel with videos, followed by everyone.
+func (a *app) seed() {
 	now := time.Now().Unix()
 	a.db.Exec(`INSERT INTO channels (id, title) VALUES (?, 'Chan A')`, chanA)
 	a.db.Exec(`INSERT INTO subscriptions (user_id, channel_id, added_at) SELECT id, ?, 0 FROM users`, chanA)
@@ -104,7 +120,10 @@ func TestSetupAndFeed(t *testing.T) {
 	if _, body := a.get("/"); !strings.Contains(body, "This account becomes the administrator") {
 		t.Fatal("fresh instance does not lead to setup")
 	}
-	a.signUp()
+	if code, _ := a.post("/setup", url.Values{"email": {"admin@example.com"}, "password": {"correct horse"}}); code != http.StatusOK {
+		t.Fatalf("setup: status %d", code)
+	}
+	a.seed()
 	if code, _ := a.get("/setup"); code != http.StatusOK {
 		t.Errorf("setup after setup: status %d", code)
 	}
