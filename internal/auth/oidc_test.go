@@ -228,3 +228,42 @@ func TestOIDCRejectsForgedCallbacks(t *testing.T) {
 		t.Error("unknown provider accepted")
 	}
 }
+
+// Anyone can register with an address that is not theirs. When its real owner
+// first signs in through the provider, whoever registered must be locked out.
+func TestOIDCTakesBackSelfRegisteredAccount(t *testing.T) {
+	d := testDB(t)
+	p := newIDP(t)
+	secret, _ := LoadSecret(t.TempDir())
+	SaveProvider(d, secret, Provider{Name: "Fake", Issuer: p.srv.URL, ClientID: "client",
+		GroupClaim: "groups", AdminGroup: "admin", Enabled: true}, "idp-secret")
+	providers, _ := Providers(d, true)
+	env := &oidcEnv{db: d, secret: secret, providerID: providers[0].ID}
+
+	squat, _ := CreateUser(d, "boss@example.com", "", "squatter's own", false)
+	d.Exec(`UPDATE users SET source = 'register' WHERE id = ?`, squat.ID)
+	tok, _ := NewSession(d, squat.ID)
+	key, _ := NewAPIKey(d, squat.ID, "k")
+
+	claims := map[string]any{"sub": "boss", "email": "boss@example.com", "email_verified": true, "groups": []string{"admin"}}
+	u, err := p.login(t, env, claims)
+	if err != nil || u.ID != squat.ID || !u.IsAdmin {
+		t.Fatalf("owner's sign-in: %+v, %v", u, err)
+	}
+	if _, err := Login(d, "boss@example.com", "squatter's own"); err == nil {
+		t.Error("the password from the registration still opens the account")
+	}
+	if _, _, err := SessionUser(d, tok); err == nil {
+		t.Error("the session from the registration is still signed in")
+	}
+	if _, err := APIKeyUser(d, key); err == nil {
+		t.Error("the API key from the registration still works")
+	}
+	// A password that the owner sets afterwards stays.
+	if err := SetPassword(d, u.ID, "the owner's own"); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := p.login(t, env, claims); err != nil || !again.HasPass {
+		t.Errorf("second sign-in: %+v, %v", again, err)
+	}
+}

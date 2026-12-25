@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -93,5 +94,20 @@ func mustExec(t *testing.T, d *sql.DB, q string) {
 	t.Helper()
 	if _, err := d.Exec(q); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The database holds password hashes and history: other accounts on the host cannot read it.
+func TestNewDatabaseIsPrivate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "new.db")
+	d, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	for _, p := range []string{path, path + "-wal"} {
+		if st, err := os.Stat(p); err != nil || st.Mode().Perm() != 0o600 {
+			t.Errorf("%s: %v, %v", p, st, err)
+		}
 	}
 }

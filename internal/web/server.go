@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"regexp"
@@ -385,7 +386,14 @@ func clearCookie(w http.ResponseWriter, r *http.Request, name, path string) {
 		Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode, MaxAge: -1})
 }
 
-// loadUser attaches the signed-in user (if any) to the request.
+// What a request may send. Signed out there are only small forms to fill in, so a stranger can neither
+// fill the memory nor hold connections open with a body that never ends. The largest upload is a
+// branding image (saveAppearance).
+const maxBody, maxSignedOutBody = 12 << 20, 64 << 10
+
+var signedOutBodyTime = 30 * time.Second
+
+// loadUser attaches the signed-in user (if any) to the request and limits its body.
 func (s *Server) loadUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if c, err := r.Cookie(sessionCookie); err == nil {
@@ -396,6 +404,14 @@ func (s *Server) loadUser(next http.Handler) http.Handler {
 				r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, u))
 			}
 		}
+		limit := int64(maxBody)
+		if s.user(r) == nil {
+			limit = maxSignedOutBody
+			if r.ContentLength != 0 {
+				http.NewResponseController(w).SetReadDeadline(time.Now().Add(signedOutBodyTime))
+			}
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
 	})
 }
@@ -594,17 +610,30 @@ func fail(w http.ResponseWriter, r *http.Request, fallback string, err error) {
 // instead of a redirect.
 func isFetch(r *http.Request) bool { return r.Header.Get("X-Requested-With") == "fetch" }
 
+var warnProxy sync.Once
+
+// clientIP is the address that login attempts are counted by.
 func clientIP(r *http.Request) string {
-	if os.Getenv("TRUST_PROXY_HEADERS") != "" {
-		// The last entry is the one the proxy added; earlier ones come from the client.
-		if f := r.Header.Get("X-Forwarded-For"); f != "" {
-			parts := strings.Split(f, ",")
-			return strings.TrimSpace(parts[len(parts)-1])
-		}
-	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	// The last entry of the last line is the one the proxy added; earlier ones come from the client.
+	if lines := r.Header.Values("X-Forwarded-For"); len(lines) > 0 {
+		if os.Getenv("TRUST_PROXY_HEADERS") != "" {
+			parts := strings.Split(lines[len(lines)-1], ",")
+			host = strings.TrimSpace(parts[len(parts)-1])
+		} else {
+			warnProxy.Do(func() {
+				slog.Warn("requests come through a proxy, so everyone shares one limit for wrong passwords; set TRUST_PROXY_HEADERS=1 to count each visitor")
+			})
+		}
+	}
+	// A provider hands one IPv6 customer a /64 at least: count it as one.
+	if ip, err := netip.ParseAddr(host); err == nil && ip.Is6() && !ip.Is4In6() {
+		if p, err := ip.WithZone("").Prefix(64); err == nil {
+			return p.String()
+		}
 	}
 	return host
 }
@@ -633,30 +662,32 @@ func (l *limiter) recent(key string) []time.Time {
 	return kept
 }
 
-// blocked reports whether key used up its attempts, without counting one.
-func (l *limiter) blocked(key string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return len(l.recent(key)) >= limiterMax
-}
-
-// record counts one attempt for key.
-func (l *limiter) record(key string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.hits[key] = append(l.recent(key), time.Now())
-	if len(l.hits) > 10000 {
-		l.hits = map[string][]time.Time{}
-	}
-}
-
 // allow counts an attempt and reports whether it is within the limit.
 func (l *limiter) allow(key string) bool {
-	if l.blocked(key) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	hits := l.recent(key)
+	if len(hits) >= limiterMax {
 		return false
 	}
-	l.record(key)
+	l.hits[key] = append(hits, time.Now())
+	if len(l.hits) > 10000 {
+		for k := range l.hits {
+			if len(l.recent(k)) == 0 {
+				delete(l.hits, k)
+			}
+		}
+	}
 	return true
+}
+
+// forgive takes back the latest attempt of key: it was a right password.
+func (l *limiter) forgive(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if hits := l.recent(key); len(hits) > 0 {
+		l.hits[key] = hits[:len(hits)-1]
+	}
 }
 
 func ago(t int64) string {

@@ -52,6 +52,9 @@ func (g *gzipResponse) Write(b []byte) (int, error) {
 	return g.ResponseWriter.Write(b)
 }
 
+// Unwrap lets http.ResponseController reach the connection.
+func (g *gzipResponse) Unwrap() http.ResponseWriter { return g.ResponseWriter }
+
 func (g *gzipResponse) Flush() {
 	if g.gz != nil {
 		g.gz.Flush()

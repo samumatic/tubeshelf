@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -52,17 +53,19 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, "/login", errors.New("password login is disabled"))
 		return
 	}
-	// Only wrong passwords count: a household behind one IP signs in often.
-	if s.logins.blocked(clientIP(r)) {
+	// Only wrong passwords count: a household behind one IP signs in often. The attempt is
+	// counted before the check and taken back after, so guesses sent at once count too.
+	ip := clientIP(r)
+	if !s.logins.allow(ip) {
 		fail(w, r, "/login", errors.New("too many attempts, wait a few minutes"))
 		return
 	}
 	u, err := auth.Login(s.DB, r.FormValue("email"), r.FormValue("password"))
 	if err != nil {
-		s.logins.record(clientIP(r))
 		fail(w, r, "/login", err)
 		return
 	}
+	s.logins.forgive(ip)
 	s.signIn(w, r, u)
 }
 
@@ -157,6 +160,10 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	clearCookie(w, r, flowCookie, "/api/auth/oidc")
 	q := r.URL.Query()
 	if e := q.Get("error"); e != "" {
+		// The provider's codes are single words; anything else could be text from a crafted link.
+		if !reOIDCError.MatchString(e) {
+			e = "an unknown error"
+		}
 		loginErr(errors.New("login provider refused: " + e))
 		return
 	}
@@ -167,6 +174,8 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	s.signIn(w, r, u)
 }
+
+var reOIDCError = regexp.MustCompile(`^[a-z_]{1,40}$`)
 
 type APIKey struct {
 	ID, Name          string
@@ -292,10 +301,17 @@ func (s *Server) saveProfile(w http.ResponseWriter, r *http.Request) {
 func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	u := s.user(r)
 	if u.HasPass {
+		// An open session is not enough to find out the password by trying.
+		key := "password " + u.ID
+		if !s.logins.allow(key) {
+			fail(w, r, "/settings/profile", errors.New("too many attempts, wait a few minutes"))
+			return
+		}
 		if _, err := auth.Login(s.DB, u.Email, r.FormValue("current")); err != nil {
 			fail(w, r, "/settings/profile", errors.New("current password is wrong"))
 			return
 		}
+		s.logins.forgive(key)
 	}
 	if err := auth.SetPassword(s.DB, u.ID, r.FormValue("new")); err != nil {
 		fail(w, r, "/settings/profile", err)
@@ -535,7 +551,8 @@ func (s *Server) inviteLink(r *http.Request, userID string) string {
 	return baseURL(r) + "/welcome?t=" + url.QueryEscape(s.Secret.Seal(string(raw)))
 }
 
-// inviteUser opens an invite token; only a user still without a password can use one.
+// inviteUser opens an invite token. Only someone who has no way to sign in yet can use one: it ends
+// once they have a password or a linked login provider, while they are paused, and while passwords are off.
 func (s *Server) inviteUser(token string) (*auth.User, error) {
 	raw, err := s.Secret.Open(token)
 	var inv invite
@@ -545,6 +562,11 @@ func (s *Server) inviteUser(token string) (*auth.User, error) {
 	u, err := auth.UserByID(s.DB, inv.User)
 	if err != nil || u.HasPass {
 		return nil, errors.New("this link was already used; sign in with your email and password")
+	}
+	var closed bool
+	if err := s.DB.QueryRow(`SELECT oidc_subject IS NOT NULL OR disabled FROM users WHERE id = ?`, u.ID).Scan(&closed); err != nil ||
+		closed || db.Setting(s.DB, "oidc_only") == "1" {
+		return nil, errors.New("this link no longer works; ask your admin how to sign in")
 	}
 	return u, nil
 }

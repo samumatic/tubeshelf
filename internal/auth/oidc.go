@@ -248,7 +248,9 @@ func oidcUser(d *sql.DB, p *Provider, subject, email, name string, admin, verifi
 		if !verified {
 			return nil, providerFailed(errors.New("oidc: not linking " + email + " to an existing account: email_verified is not true"))
 		}
-		d.Exec(`UPDATE users SET oidc_issuer = ?, oidc_subject = ? WHERE id = ?`, p.Issuer, subject, id)
+		if err := linkUser(d, id, p.Issuer, subject); err != nil {
+			return nil, err
+		}
 		return sync(id)
 	}
 	if !p.AutoProvision {
@@ -265,6 +267,38 @@ func oidcUser(d *sql.DB, p *Provider, subject, email, name string, admin, verifi
 	}
 	d.Exec(`UPDATE users SET oidc_issuer = ?, oidc_subject = ?, source = 'oidc' WHERE id = ?`, p.Issuer, subject, u.ID)
 	return u, nil
+}
+
+// linkUser ties an existing account to a login provider's subject. Someone who
+// registered an account themselves never proved that the address is theirs, but
+// the person signing in now has: whatever the registration left behind that
+// opens the account (password, sessions, API keys) ends here. The owner can set
+// a password of their own afterwards.
+func linkUser(d *sql.DB, id, issuer, subject string) error {
+	tx, err := d.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var source string
+	if err := tx.QueryRow(`SELECT source FROM users WHERE id = ?`, id).Scan(&source); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE users SET oidc_issuer = ?, oidc_subject = ? WHERE id = ?`, issuer, subject, id); err != nil {
+		return err
+	}
+	if source == "register" {
+		for _, q := range []string{
+			`UPDATE users SET password_hash = NULL, must_change_password = 0 WHERE id = ?`,
+			`DELETE FROM sessions WHERE user_id = ?`,
+			`DELETE FROM api_keys WHERE user_id = ?`,
+		} {
+			if _, err := tx.Exec(q, id); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
 }
 
 // providerContext bounds every call to the login provider, so one that accepts

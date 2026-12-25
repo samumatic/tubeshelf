@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
@@ -52,6 +51,10 @@ jobs:
   build-and-push:
     needs: verify
     runs-on: ubuntu-latest
+    # Only this job may push images; the checks above also run downloaded tools.
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,10 +64,12 @@ jobs:
 
       - name: Get version from VERSION
         id: version
+        env:
+          REF_NAME: ${{ github.ref_name }}
         run: |
           VERSION=$(cat VERSION)
           echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "Building from tag: ${{ github.ref_name }}"
+          echo "Building from tag: $REF_NAME"
           echo "VERSION file: $VERSION"
 
       - name: Set up Docker Buildx
