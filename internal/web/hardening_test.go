@@ -10,12 +10,17 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/samumatic/tubeshelf/internal/auth"
 )
 
 // Guesses sent at the same moment count like guesses sent one after another.
 func TestLoginLimitHoldsForParallelGuesses(t *testing.T) {
 	a := newApp(t)
 	a.signUp()
+	// A hash at the real cost: only a slow check leaves guesses the time to overlap.
+	hash, _ := auth.HashPassword("correct horse")
+	a.db.Exec(`UPDATE users SET password_hash = ?`, hash)
 	var mu sync.Mutex
 	checked := 0
 	var wg sync.WaitGroup
