@@ -24,7 +24,7 @@ Your YouTube subscriptions in a clean, chronological feed, without a Google acco
 - **Watch later, history, import/export** (OPML, Google Takeout, plain lists)
 - **Private**: thumbnails and avatars are served by TubeShelf; your browser only contacts YouTube when you open a video, or only when you press play if you choose so under **Settings › Preferences**
 - **Multi-user** with local accounts, OIDC sign-in and API keys
-- **Small**: one static Go binary, about 7 MB to pull
+- **Small**: one static Go binary, about 7 MB to pull, for amd64 and arm64 (64-bit Raspberry Pi)
 
 ## Quick start
 
